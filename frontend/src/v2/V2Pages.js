@@ -10984,9 +10984,30 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
   const [savingTiers, setSavingTiers] = useState(false);
 
   useEffect(() => {
-    const quotes = bootstrapQuotes(initialDeal);
-    const safeIdx = Math.min(activeQuoteIdx, quotes.length - 1);
-    setDeal(liftQuoteToDeal({ ...initialDeal, quotes }, quotes[safeIdx]));
+    // After a vendor save (hotel, flight, cruise, etc.), the parent
+    // re-renders us with the server's fresh document — which has the
+    // new vendor at the TOP level but a stale snapshot in
+    // quotes[activeIdx]. We must trust the top level (that's the
+    // source of truth after any patch) and just swap deal = initialDeal
+    // WITHOUT lifting the stale quote on top. The snapshot gets
+    // refreshed implicitly on the next tab switch (switchQuote
+    // snapshots current top level into the outgoing quote).
+    //
+    // Bootstrap for legacy deals with no quotes[] is handled by the
+    // useState initial value and by the render-time fallback in the
+    // quotes bar — so this effect never needs to re-bootstrap either.
+    setDeal((prev) => {
+      // Preserve the quotes array we may have built in local state
+      // (from Add/Rename/Switch) if the server version doesn't carry it
+      const nextQuotes = Array.isArray(initialDeal.quotes) && initialDeal.quotes.length > 0
+        ? initialDeal.quotes
+        : (Array.isArray(prev && prev.quotes) && prev.quotes.length > 0 ? prev.quotes : bootstrapQuotes(initialDeal));
+      return { ...initialDeal, quotes: nextQuotes };
+    });
+    const bootQuotes = Array.isArray(initialDeal.quotes) && initialDeal.quotes.length > 0
+      ? initialDeal.quotes
+      : bootstrapQuotes(initialDeal);
+    const safeIdx = Math.min(activeQuoteIdx, Math.max(0, bootQuotes.length - 1));
     if (safeIdx !== activeQuoteIdx) setActiveQuoteIdx(safeIdx);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialDeal]);
