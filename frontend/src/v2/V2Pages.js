@@ -459,6 +459,78 @@ const destination = (lead) => lead.destination || '';
 const dealValueINR = (lead) => sellINR(lead);
 const paxOf = (lead) => n(lead.adults) + n(lead.children) + n(lead.infants);
 
+// ─── Multi-destination Quotes helpers ────────────────────────────
+// A single enquiry (Lead doc) can hold up to 6 destination quotes.
+// Enquiry-level fields (client name, phone, source, stage, dealNumber,
+// payments, audit log) stay at the top level. Destination-specific
+// fields live inside `quotes[i]` AND the ACTIVE quote is also mirrored
+// to the top-level fields so every existing section component
+// (hotels, flights, cruises, tiers, costs, PDFs) keeps working
+// unchanged — the Quotation PDF generator in particular is fed
+// deal-as-active-quote without any code change.
+const MAX_QUOTES = 6;
+const QUOTE_FIELDS = [
+  'destination', 'travelDates', 'adults', 'children', 'infants', 'nights',
+  'hotelVendors', 'flightVendors', 'cruiseVendors', 'landVendors',
+  'trainVendors', 'visaVendors', 'insuranceVendors', 'activityVendors', 'transferVendors',
+  'useTiers', 'tiers', 'occupancyPricingRows', 'paxPricingMode',
+  'aiItineraryText', 'aiItineraryVibe',
+  'cancellationRules', 'cancellationNotes', 'quoteValidTill',
+];
+function extractQuoteFields(src) {
+  const out = {};
+  for (const f of QUOTE_FIELDS) if (src && src[f] !== undefined) out[f] = src[f];
+  return out;
+}
+function liftQuoteToDeal(deal, quote) {
+  const next = { ...deal };
+  for (const f of QUOTE_FIELDS) {
+    if (quote && quote[f] !== undefined) next[f] = quote[f];
+    else if (Array.isArray(deal[f])) next[f] = [];
+    else next[f] = '';
+  }
+  return next;
+}
+function makeEmptyQuote(label) {
+  return {
+    id: 'q_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+    label: label || 'New destination',
+    status: 'draft',
+    destination: label || '',
+    travelDates: '',
+    adults: 0, children: 0, infants: 0, nights: 0,
+    hotelVendors: [], flightVendors: [], cruiseVendors: [], landVendors: [],
+    trainVendors: [], visaVendors: [], insuranceVendors: [], activityVendors: [], transferVendors: [],
+    useTiers: false, tiers: [], occupancyPricingRows: [],
+    aiItineraryText: '', aiItineraryVibe: '',
+    cancellationRules: [], cancellationNotes: '', quoteValidTill: '',
+    createdAt: new Date().toISOString(),
+  };
+}
+function bootstrapQuotes(deal) {
+  // Backward-compat: if the deal was created before multi-destination
+  // was a feature, it has no `quotes` array — all destination fields
+  // live at the top level. Wrap those fields into a single quote[0]
+  // so the new UI can treat every deal uniformly.
+  if (Array.isArray(deal.quotes) && deal.quotes.length > 0) return deal.quotes;
+  return [{
+    id: 'q_legacy_' + (deal._id || 'x'),
+    label: deal.destination || 'Quote 1',
+    status: deal.stage === 'Booked' ? 'won' : (deal.stage === 'Lost' ? 'lost' : 'draft'),
+    createdAt: deal.createdAt || new Date().toISOString(),
+    ...extractQuoteFields(deal),
+  }];
+}
+function quoteCostINR(q) {
+  // Mirror of costINR() but on a quote snapshot
+  const fake = { ...q };
+  try { return costINR(fake); } catch { return 0; }
+}
+function quoteSellINR(q) {
+  const fake = { ...q };
+  try { return sellINR(fake); } catch { return 0; }
+}
+
 const waLinkFor = (phone, msg) => {
   const digits = (phone || '').replace(/[^\d]/g, '');
   if (!digits) return null;
@@ -10878,7 +10950,17 @@ function VendorPaymentHistory({ vendor, arrayKey, deal, onDealUpdated }) {
 }
 
 function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
-  const [deal, setDeal] = useState(initialDeal);
+  // Bootstrap: wrap legacy single-destination deals into a quotes[0]
+  // and lift quotes[0] onto top-level so every downstream section sees
+  // the ACTIVE quote's fields at the deal root — as it always did.
+  const [deal, setDeal] = useState(() => {
+    const quotes = bootstrapQuotes(initialDeal);
+    return liftQuoteToDeal({ ...initialDeal, quotes }, quotes[0]);
+  });
+  const [activeQuoteIdx, setActiveQuoteIdx] = useState(0);
+  const [switchingQuote, setSwitchingQuote] = useState(false);
+  const [renameQuoteIdx, setRenameQuoteIdx] = useState(null);
+  const [renameQuoteVal, setRenameQuoteVal] = useState('');
   const [modal, setModal] = useState(null); // null | 'flight' | 'hotel' | 'visa' | 'payment' | 'refund' | ...
   // Deal detail is split into three tabs to keep it scannable — the old
   // single-page scroll got very long once Ops Checklist / Communications /
@@ -10901,7 +10983,127 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [savingTiers, setSavingTiers] = useState(false);
 
-  useEffect(() => { setDeal(initialDeal); }, [initialDeal]);
+  useEffect(() => {
+    const quotes = bootstrapQuotes(initialDeal);
+    const safeIdx = Math.min(activeQuoteIdx, quotes.length - 1);
+    setDeal(liftQuoteToDeal({ ...initialDeal, quotes }, quotes[safeIdx]));
+    if (safeIdx !== activeQuoteIdx) setActiveQuoteIdx(safeIdx);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialDeal]);
+
+  // ─── Multi-destination quote handlers ────────────────────────
+  // All destination-specific edits (hotels, flights, vendors, tiers,
+  // itinerary, dates, pax) keep writing to top-level fields on the
+  // deal via the existing patchDeal flow. When the user switches
+  // quotes, we snapshot the current top-level fields into the
+  // outgoing quote slot and lift the incoming quote's fields up —
+  // all in one patchDeal round-trip — so nothing is ever lost.
+  const quotes = Array.isArray(deal.quotes) && deal.quotes.length > 0
+    ? deal.quotes
+    : bootstrapQuotes(deal);
+
+  async function syncActiveQuoteSnapshot() {
+    // Merge current top-level destination fields into quotes[activeQuoteIdx]
+    const snap = { ...quotes[activeQuoteIdx], ...extractQuoteFields(deal) };
+    const nextQuotes = [...quotes];
+    nextQuotes[activeQuoteIdx] = snap;
+    return nextQuotes;
+  }
+
+  async function switchQuote(newIdx) {
+    if (newIdx === activeQuoteIdx || switchingQuote) return;
+    if (newIdx < 0 || newIdx >= quotes.length) return;
+    setSwitchingQuote(true);
+    try {
+      const snappedQuotes = await syncActiveQuoteSnapshot();
+      const target = snappedQuotes[newIdx];
+      const nextTopLevel = extractQuoteFields(target);
+      const payload = { quotes: snappedQuotes, ...nextTopLevel };
+      const saved = await patchDeal(deal._id, payload);
+      setDeal(liftQuoteToDeal({ ...saved }, saved.quotes[newIdx]));
+      setActiveQuoteIdx(newIdx);
+      onDealUpdated && onDealUpdated(saved);
+    } catch (e) {
+      window.veToast && window.veToast('Quote switch failed: ' + (e.message || e), 'error');
+    } finally {
+      setSwitchingQuote(false);
+    }
+  }
+
+  async function addQuote() {
+    if (quotes.length >= MAX_QUOTES) {
+      window.veToast && window.veToast(`Max ${MAX_QUOTES} destinations per enquiry`, 'warning');
+      return;
+    }
+    const label = (window.prompt('Naya destination (e.g. Bali, Thailand, Dubai):', '') || '').trim();
+    if (!label) return;
+    setSwitchingQuote(true);
+    try {
+      const snappedQuotes = await syncActiveQuoteSnapshot();
+      const newQuote = makeEmptyQuote(label);
+      const nextQuotes = [...snappedQuotes, newQuote];
+      const newIdx = nextQuotes.length - 1;
+      const nextTopLevel = extractQuoteFields(newQuote);
+      const payload = { quotes: nextQuotes, ...nextTopLevel };
+      const saved = await patchDeal(deal._id, payload);
+      setDeal(liftQuoteToDeal({ ...saved }, saved.quotes[newIdx]));
+      setActiveQuoteIdx(newIdx);
+      onDealUpdated && onDealUpdated(saved);
+      window.veToast && window.veToast(`"${label}" quote added — fill in hotels, flights, pricing`, 'success');
+    } catch (e) {
+      window.veToast && window.veToast('Add destination failed: ' + (e.message || e), 'error');
+    } finally {
+      setSwitchingQuote(false);
+    }
+  }
+
+  async function removeQuote(idx) {
+    if (quotes.length <= 1) {
+      window.veToast && window.veToast('At least one destination must remain', 'warning');
+      return;
+    }
+    const q = quotes[idx];
+    if (!window.confirm(`Delete "${q.label || q.destination || 'this quote'}"? Saari pricing / hotels / flights iss quote ke chali jayengi.`)) return;
+    setSwitchingQuote(true);
+    try {
+      const snappedQuotes = await syncActiveQuoteSnapshot();
+      const nextQuotes = snappedQuotes.filter((_, i) => i !== idx);
+      let newActiveIdx = activeQuoteIdx;
+      if (idx === activeQuoteIdx) newActiveIdx = Math.max(0, idx - 1);
+      else if (idx < activeQuoteIdx) newActiveIdx = activeQuoteIdx - 1;
+      const target = nextQuotes[newActiveIdx];
+      const nextTopLevel = extractQuoteFields(target);
+      const payload = { quotes: nextQuotes, ...nextTopLevel };
+      const saved = await patchDeal(deal._id, payload);
+      setDeal(liftQuoteToDeal({ ...saved }, saved.quotes[newActiveIdx]));
+      setActiveQuoteIdx(newActiveIdx);
+      onDealUpdated && onDealUpdated(saved);
+    } catch (e) {
+      window.veToast && window.veToast('Delete failed: ' + (e.message || e), 'error');
+    } finally {
+      setSwitchingQuote(false);
+    }
+  }
+
+  async function commitRenameQuote() {
+    if (renameQuoteIdx == null) return;
+    const label = (renameQuoteVal || '').trim();
+    if (!label) { setRenameQuoteIdx(null); return; }
+    setSwitchingQuote(true);
+    try {
+      const snappedQuotes = await syncActiveQuoteSnapshot();
+      const nextQuotes = snappedQuotes.map((q, i) => i === renameQuoteIdx ? { ...q, label } : q);
+      const saved = await patchDeal(deal._id, { quotes: nextQuotes });
+      setDeal((prev) => ({ ...prev, quotes: saved.quotes || nextQuotes }));
+      onDealUpdated && onDealUpdated(saved);
+    } catch (e) {
+      window.veToast && window.veToast('Rename failed: ' + (e.message || e), 'error');
+    } finally {
+      setRenameQuoteIdx(null);
+      setRenameQuoteVal('');
+      setSwitchingQuote(false);
+    }
+  }
 
   // Sidebar visibility control — when a deal is open, hide the sidebar
   // to give the deal full width (especially valuable on Fold5's cover
@@ -11696,12 +11898,12 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
             )}
             <button className="v2-hero-btn" onClick={deleteDeal} disabled={busy} title="Ye deal delete karo (aur linked destinations bhi option pe)" style={{ color: '#dc2626' }}>🗑 Delete</button>
             <button className="v2-hero-btn gold" onClick={() => setModal('proposalBuilder')}>📄 Proposal PDF</button>
-            <button className="v2-hero-btn" onClick={() => {
+            <button className="v2-hero-btn" title={`Quotation PDF for the active quote: ${quotes[activeQuoteIdx]?.label || destination(deal) || 'Quote 1'}`} onClick={() => {
               const w = window.open('', '_blank');
               if (!w) { window.veToast && window.veToast('Popup blocked', 'warning'); return; }
               try { w.document.write(buildQuotationHTMLV2(deal, deal.aiItineraryText || null)); w.document.close(); }
               catch (e) { w.document.write('<pre style="padding:40px;color:#b91c1c">' + String(e.stack || e) + '</pre>'); w.document.close(); }
-            }}>📋 Quotation PDF</button>
+            }}>📋 Quotation PDF{quotes.length > 1 ? ` · ${quotes[activeQuoteIdx]?.label || destination(deal) || 'Quote ' + (activeQuoteIdx + 1)}` : ''}</button>
             <button className="v2-hero-btn" onClick={() => setModal('vouchers')}>🎫 Vouchers</button>
             <button className="v2-hero-btn" onClick={() => setModal('landVoucherAI')}>🗺️ Land Voucher (AI)</button>
             <button className="v2-hero-btn" onClick={() => setModal('invoice')}>🧾 Invoice</button>
@@ -11757,6 +11959,153 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
             <div className="v2-hero-fact-value gold">{fmtINRFull(sell)}</div>
           </div>
         </div>
+      </div>
+
+      {/* ─── Multi-destination Quotes Tabs ──────────────────────
+          One enquiry can carry up to 6 destination quotes. The
+          active quote's fields (hotels, flights, cruises, tiers,
+          itinerary, pax, dates) are mirrored to the deal's root so
+          every existing section edits the ACTIVE quote directly.
+          Switching a tab snapshots the current quote and lifts the
+          selected one up — all in a single backend PUT. */}
+      <div className="v2-quotes-bar" style={{
+        background: 'linear-gradient(135deg,#fff,#f4f6fb)',
+        border: '1px solid #e3eaf7',
+        borderRadius: 14,
+        padding: '12px 14px',
+        marginBottom: 14,
+        position: 'relative',
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 11, letterSpacing: 2, color: '#c9961a', fontWeight: 800 }}>DESTINATION QUOTES</span>
+            <span style={{ fontSize: 11, color: '#5a6b8c' }}>{quotes.length} of {MAX_QUOTES}</span>
+          </div>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            {quotes.length < MAX_QUOTES && (
+              <button
+                onClick={addQuote}
+                disabled={switchingQuote}
+                title="Isi client ko ek aur destination ka quote bhejo"
+                style={{
+                  background: 'linear-gradient(135deg,#0d1b3e,#1a3060)',
+                  color: '#f0c842',
+                  border: 'none',
+                  borderRadius: 8,
+                  padding: '7px 14px',
+                  fontWeight: 800,
+                  fontSize: 12,
+                  cursor: switchingQuote ? 'wait' : 'pointer',
+                }}
+              >+ Add Destination</button>
+            )}
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          {quotes.map((q, i) => {
+            const isActive = i === activeQuoteIdx;
+            const qSell = quoteSellINR(isActive ? deal : q);
+            const qCost = quoteCostINR(isActive ? deal : q);
+            const statusColor = q.status === 'won' ? '#15803d'
+              : q.status === 'lost' ? '#991b1b'
+              : q.status === 'sent' ? '#1d4ed8' : '#78716c';
+            return (
+              <div key={q.id || i}
+                onClick={() => switchQuote(i)}
+                style={{
+                  cursor: isActive ? 'default' : (switchingQuote ? 'wait' : 'pointer'),
+                  minWidth: 180,
+                  maxWidth: 240,
+                  flex: '1 1 180px',
+                  border: isActive ? '2px solid #c9961a' : '1px solid #e3eaf7',
+                  background: isActive ? 'linear-gradient(135deg,#fdf9ee,#fff)' : '#fff',
+                  borderRadius: 10,
+                  padding: '10px 12px',
+                  position: 'relative',
+                  transition: 'transform .1s',
+                  transform: isActive ? 'translateY(-1px)' : 'none',
+                  boxShadow: isActive ? '0 4px 12px rgba(201,150,26,0.18)' : 'none',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                    <span style={{ fontSize: 16 }}>{flagOf(q.destination || q.label)}</span>
+                    <span
+                      onClick={(e) => { if (!isActive) return; e.stopPropagation(); setRenameQuoteIdx(i); setRenameQuoteVal(q.label || q.destination || ''); }}
+                      title={isActive ? 'Click to rename' : ''}
+                      style={{
+                        fontWeight: 800, color: '#0d1b3e', fontSize: 13,
+                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                      }}
+                    >{q.label || q.destination || `Quote ${i + 1}`}</span>
+                  </div>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        // Build a deal-like object for THIS quote (even if it's not active)
+                        const quoteAsDeal = isActive
+                          ? deal
+                          : { ...deal, ...extractQuoteFields(q) };
+                        const w = window.open('', '_blank');
+                        if (!w) { window.veToast && window.veToast('Popup blocked', 'warning'); return; }
+                        try { w.document.write(buildQuotationHTMLV2(quoteAsDeal, quoteAsDeal.aiItineraryText || null)); w.document.close(); }
+                        catch (err) { w.document.write('<pre style="padding:40px;color:#b91c1c">' + String(err.stack || err) + '</pre>'); w.document.close(); }
+                      }}
+                      title={`Generate Quotation PDF for ${q.label || q.destination || 'this quote'}`}
+                      style={{ background: 'none', border: 'none', color: '#c9961a', cursor: 'pointer', fontSize: 13, padding: 0, lineHeight: 1 }}
+                    >📋</button>
+                    {quotes.length > 1 && (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); removeQuote(i); }}
+                        disabled={switchingQuote}
+                        title="Delete this quote"
+                        style={{ background: 'none', border: 'none', color: '#b91c1c', cursor: 'pointer', fontSize: 14, padding: 0, lineHeight: 1 }}
+                      >×</button>
+                    )}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, marginTop: 6, fontSize: 10, color: '#5a6b8c' }}>
+                  <span>CP <b style={{ color: '#0d1b3e' }}>{qCost ? '₹' + Math.round(qCost / 1000) + 'k' : '—'}</b></span>
+                  <span>SP <b style={{ color: '#0d1b3e' }}>{qSell ? '₹' + Math.round(qSell / 1000) + 'k' : '—'}</b></span>
+                  <span>GPM <b style={{ color: '#c9961a' }}>{qSell && qCost ? '₹' + Math.round((qSell - qCost) / 1000) + 'k' : '—'}</b></span>
+                </div>
+                <div style={{ marginTop: 5, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <span style={{
+                    fontSize: 9, letterSpacing: 1, fontWeight: 800,
+                    color: statusColor,
+                    background: statusColor + '20',
+                    padding: '2px 6px', borderRadius: 4, textTransform: 'uppercase',
+                  }}>{q.status || 'draft'}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {switchingQuote && (
+          <div style={{ position: 'absolute', inset: 0, background: 'rgba(255,255,255,0.6)', borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, color: '#5a6b8c', fontWeight: 700 }}>
+            Saving quote…
+          </div>
+        )}
+        {renameQuoteIdx != null && (
+          <div onClick={() => setRenameQuoteIdx(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(13,27,62,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999 }}>
+            <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: 14, padding: 20, minWidth: 320, boxShadow: '0 20px 48px rgba(0,0,0,0.3)' }}>
+              <div style={{ fontSize: 11, letterSpacing: 2, color: '#c9961a', fontWeight: 800, marginBottom: 8 }}>RENAME QUOTE</div>
+              <input
+                autoFocus
+                value={renameQuoteVal}
+                onChange={(e) => setRenameQuoteVal(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') commitRenameQuote(); if (e.key === 'Escape') setRenameQuoteIdx(null); }}
+                placeholder="Destination name"
+                style={{ width: '100%', padding: '10px 12px', border: '1px solid #e3eaf7', borderRadius: 8, fontSize: 14 }}
+              />
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
+                <button onClick={() => setRenameQuoteIdx(null)} style={{ background: 'none', border: '1px solid #e3eaf7', borderRadius: 8, padding: '7px 14px', cursor: 'pointer', fontSize: 12 }}>Cancel</button>
+                <button onClick={commitRenameQuote} style={{ background: 'linear-gradient(135deg,#0d1b3e,#1a3060)', color: '#f0c842', border: 'none', borderRadius: 8, padding: '7px 14px', cursor: 'pointer', fontSize: 12, fontWeight: 800 }}>Save</button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Finance ribbon */}
