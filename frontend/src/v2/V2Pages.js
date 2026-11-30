@@ -473,9 +473,10 @@ const QUOTE_FIELDS = [
   'destination', 'travelDates', 'adults', 'children', 'infants', 'nights',
   'hotelVendors', 'flightVendors', 'cruiseVendors', 'landVendors',
   'trainVendors', 'visaVendors', 'insuranceVendors', 'activityVendors', 'transferVendors',
-  'useTiers', 'tiers', 'occupancyPricingRows', 'paxPricingMode',
+  'useTiers', 'tiers', 'occupancyPricingRows', 'pricingRows', 'paxPricingMode',
   'aiItineraryText', 'aiItineraryVibe',
   'cancellationRules', 'cancellationNotes', 'quoteValidTill',
+  'proposalDefaults',
 ];
 function extractQuoteFields(src) {
   const out = {};
@@ -4198,10 +4199,40 @@ function buildProposalHTMLV2(deal, opts) {
   // labelled ₹51k. Instead we render a small table with each row and its
   // subtotal. Rows with a missing count or per-person price are ignored so
   // partially-filled data doesn't break the render.
-  const _occRows = (deal.occupancyPricingRows || [])
+  let _occRows = (deal.occupancyPricingRows || [])
     .map((r) => ({ cat: String(r.cat || '').trim(), count: Number(r.count) || 0, pp: Number(r.pp) || 0 }))
     .filter((r) => r.cat && r.count > 0 && r.pp > 0);
-  const _occTotal = _occRows.reduce((s, r) => s + r.count * r.pp, 0);
+  let _occTotal = _occRows.reduce((s, r) => s + r.count * r.pp, 0);
+  // AUTO-DERIVE breakdown when the user hasn't filled rows manually but we
+  // DO know pax + total sell — this makes every new destination quote get
+  // a proper sharing-wise table right away without needing a round trip
+  // through the Proposal Builder's Occupancy Pricing section. User can
+  // still open the modal and override with custom numbers.
+  // Industry heuristic: child without bed ≈ 60% of adult pp, infant ≈ 10%.
+  if (_occRows.length === 0 && sell > 0) {
+    const nA = Number(deal.adults) || 0;
+    const nC = Number(deal.children) || 0;
+    const nI = Number(deal.infants) || 0;
+    const equivalentPax = nA + nC * 0.6 + nI * 0.1;
+    if (nA > 0 && equivalentPax > 0) {
+      const ppA = Math.round(sell / equivalentPax / 500) * 500;
+      const ppC = Math.round(ppA * 0.6 / 500) * 500;
+      const ppI = Math.round(ppA * 0.1 / 500) * 500;
+      const autoRows = [];
+      if (nA > 0) autoRows.push({ cat: 'Adult — Twin Sharing', count: nA, pp: ppA });
+      if (nC > 0) autoRows.push({ cat: 'Child Without Bed (2–11 yrs)', count: nC, pp: ppC });
+      if (nI > 0) autoRows.push({ cat: 'Infant (0–2 yrs)', count: nI, pp: ppI });
+      // Adjust last row so the sum exactly equals `sell` (rounding may have
+      // drifted a few hundred rupees)
+      const drift = sell - autoRows.reduce((s, r) => s + r.count * r.pp, 0);
+      if (autoRows.length > 0 && Math.abs(drift) > 0) {
+        const last = autoRows[autoRows.length - 1];
+        last.pp = Math.max(0, last.pp + Math.round(drift / last.count));
+      }
+      _occRows = autoRows;
+      _occTotal = _occRows.reduce((s, r) => s + r.count * r.pp, 0);
+    }
+  }
   // Only use occupancy breakdown if we have rows AND their total roughly
   // matches the deal's overall sell (within 1% or ₹500 — allows for GST/
   // rounding differences without silently showing wrong numbers).
