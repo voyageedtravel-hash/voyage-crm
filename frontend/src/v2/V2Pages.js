@@ -3596,7 +3596,22 @@ function pickFallbackCoverV2(deal) {
   if (/norway|finland|sweden|denmark|iceland|scandinavia|lofoten|fjord/.test(_d)) return F.nordic;
   if (/paris|france|italy|europe|london|spain|portugal|amsterdam|prague|vienna|rome/.test(_d)) return F.europe;
   if (/city|kuala|hong kong|tokyo|delhi|mumbai/.test(_d)) return F.city;
-  if (/goa|andaman/.test(_d)) return F.tropicboat;
+  if (/goa|andaman|lakshadweep/.test(_d)) return F.tropicboat;
+  if (/maldives|\bmale\b|\bmle\b/.test(_d)) return F.beach;
+  if (/mauritius|port louis/.test(_d)) return F.beach;
+  if (/seychelles|mahe|praslin/.test(_d)) return F.beach;
+  if (/sri lanka|colombo|kandy|galle|bentota|ella/.test(_d)) return F.beach;
+  if (/langkawi|penang|redang|tioman/.test(_d)) return F.beach;
+  if (/phuket|koh\s|krabi|phi phi/.test(_d)) return F.beach;
+  if (/japan|kyoto|osaka|hokkaido|nara|hiroshima|mount fuji/.test(_d)) return F.city;
+  if (/turkey|istanbul|cappadocia|pamukkale|antalya/.test(_d)) return F.city;
+  if (/egypt|cairo|luxor|pyramid|nile/.test(_d)) return F.city;
+  if (/greece|athens|santorini|mykonos|crete/.test(_d)) return F.europe;
+  if (/jordan|petra|amman|wadi rum/.test(_d)) return F.mountain;
+  if (/morocco|marrakech|fez|casablanca|sahara/.test(_d)) return F.city;
+  if (/baku|azerbaijan/.test(_d)) return F.city;
+  if (/georgia|tbilisi|kazbegi/.test(_d)) return F.mountain;
+  if (/south africa|cape town|safari|kruger|johannesburg/.test(_d)) return F.mountain;
   return F.beach;
 }
 
@@ -3789,7 +3804,7 @@ function buildProposalHTMLV2(deal, opts) {
 
   const legalTC = `
   <div style="margin-top:26px">
-    <h2 style="font-size:18px;color:#0d1b3e;margin:0 0 10px">⚖️ Terms &amp; Conditions of Service (Legal)</h2>
+    ${sectionDividerV2('⚖️', 'Terms &amp; Conditions of Service (Legal)', 'toc-legal')}
     <div style="background:#fff;border:1px solid #e3eaf7;border-radius:14px;padding:16px 20px;font-size:10px;line-height:1.75;color:#4a5772">
       <b style="color:#0d1b3e">1. Definitions &amp; Parties.</b> In these Terms, "the Company" means <b>Voyage-Ed Travels</b>, having its office at GMADA Aerocity, Mohali, Punjab, India; "the Client" means the person(s) named in this proposal and all travellers on whose behalf the booking is made; "Suppliers" means airlines, hotels, cruise lines, transport operators, insurers and other third-party service providers; "Total Cost" means the total package price stated in this proposal. These Terms constitute a legally binding agreement between the Company and the Client.<br>
       <b style="color:#0d1b3e">2. Acceptance &amp; Authority.</b> Acceptance of this proposal — by digital acceptance below, written or electronic confirmation, or payment of any deposit — constitutes unconditional acceptance of these Terms by the Client on behalf of all travellers in the booking, and the Client warrants that they have authority to bind all such travellers.<br>
@@ -4182,7 +4197,7 @@ function buildProposalHTMLV2(deal, opts) {
       </div>`;
     }).join('');
     return `
-    <h2 style="font-size:22px;color:#0d1b3e;margin:22px 0 6px">🏨 Choose Your Stay</h2>
+    ${sectionDividerV2('🏨', 'Choose Your Stay', 'toc-stays')}
     <div style="font-size:12px;color:#5a6b8c;margin-bottom:14px">Same itinerary, same inclusions — sirf hotel category aur price alag hai. Jo pasand aaye wo choose kijiye.</div>
     <div style="display:flex;gap:12px;align-items:stretch;flex-wrap:wrap;margin-bottom:6px">${cols}</div>
     <div style="font-size:10.5px;color:#8894b0;margin-bottom:16px">* All options include the same flights, transfers and sightseeing. GST extra as applicable.</div>`;
@@ -4277,7 +4292,7 @@ function buildProposalHTMLV2(deal, opts) {
   // catastrophic data leak. If these details ever need to change, change
   // them HERE in source, nowhere else.
   const bankPaymentBlock = `
-    <div style="margin-top:26px;background:linear-gradient(135deg,#fdf9ee,#fff);border:2px solid #c9961a;border-radius:16px;padding:22px 24px">
+    <div id="toc-payment" style="margin-top:26px;scroll-margin-top:12px;background:linear-gradient(135deg,#fdf9ee,#fff);border:2px solid #c9961a;border-radius:16px;padding:22px 24px">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px">
         <div>
           <div style="font-size:11px;letter-spacing:2px;color:#c9961a;font-weight:800">💳 PAYMENT DETAILS</div>
@@ -4309,7 +4324,124 @@ function buildProposalHTMLV2(deal, opts) {
       <div style="margin-top:8px;font-size:10px;color:#7d8bab;text-align:center">Reference: <b style="color:#0d1b3e">${escHtml(ref)}</b> — kindly mention this in the payment remark for faster reconciliation.</div>
     </div>`;
 
-  const visaIncludedInDealV2 = (deal.visaVendors || []).some((v) => (Number(v.sellingPrice) || 0) > 0 || (Number(v.costPrice) || 0) > 0);
+  // ─── #3 SECTION DIVIDER HELPER ─────────────────────────────────────
+  // Gold/navy band with icon + title + anchor id. Replaces plain h2
+  // headers so each section reads as a deliberate break, not just big text.
+  const sectionDividerV2 = (icon, title, anchor) => `
+    <div ${anchor ? `id="${anchor}"` : ''} style="display:flex;align-items:center;gap:14px;margin:24px 0 14px;padding:12px 18px;background:linear-gradient(90deg,#0d1b3e 0%,#1a3060 60%,rgba(201,150,26,.95) 100%);border-radius:12px;box-shadow:0 3px 12px rgba(13,27,62,.15);scroll-margin-top:12px">
+      <div style="width:38px;height:38px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0;box-shadow:0 2px 6px rgba(0,0,0,.12)">${icon}</div>
+      <h2 style="font-family:'Playfair Display',Georgia,serif;font-size:19px;color:#fff;margin:0;letter-spacing:.4px;text-shadow:0 1px 2px rgba(0,0,0,.2)">${title}</h2>
+    </div>`;
+
+  // ─── #11 TRUST STRIP ───────────────────────────────────────────────
+  // Thin badges row that anchors the proposal in experience & credentials.
+  // Numbers reflect Voyage-Ed's actual track record (13+ yrs combined ops
+  // team experience across Cox & Kings, MakeMyTrip, Yatra, Kuoni UK).
+  const trustStripHTML = `
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 18px">
+      <div style="flex:1;min-width:140px;background:#fff;border:1px solid #e3eaf7;border-radius:12px;padding:11px 14px;text-align:center">
+        <div style="font-size:19px;color:#c9961a">🏆</div>
+        <div style="font-size:11px;font-weight:800;color:#0d1b3e;margin-top:2px">13+ Years</div>
+        <div style="font-size:9px;color:#7d8bab;letter-spacing:.5px">IN TRAVEL</div>
+      </div>
+      <div style="flex:1;min-width:140px;background:#fff;border:1px solid #e3eaf7;border-radius:12px;padding:11px 14px;text-align:center">
+        <div style="font-size:19px;color:#c9961a">👥</div>
+        <div style="font-size:11px;font-weight:800;color:#0d1b3e;margin-top:2px">500+</div>
+        <div style="font-size:9px;color:#7d8bab;letter-spacing:.5px">HAPPY TRAVELLERS</div>
+      </div>
+      <div style="flex:1;min-width:140px;background:#fff;border:1px solid #e3eaf7;border-radius:12px;padding:11px 14px;text-align:center">
+        <div style="font-size:19px;color:#c9961a">🎓</div>
+        <div style="font-size:11px;font-weight:800;color:#0d1b3e;margin-top:2px">IATA / GDS</div>
+        <div style="font-size:9px;color:#7d8bab;letter-spacing:.5px">CERTIFIED TEAM</div>
+      </div>
+      <div style="flex:1;min-width:140px;background:#fff;border:1px solid #e3eaf7;border-radius:12px;padding:11px 14px;text-align:center">
+        <div style="font-size:19px;color:#c9961a">💬</div>
+        <div style="font-size:11px;font-weight:800;color:#0d1b3e;margin-top:2px">24 × 7</div>
+        <div style="font-size:9px;color:#7d8bab;letter-spacing:.5px">WHATSAPP SUPPORT</div>
+      </div>
+    </div>`;
+
+  // ─── #12 WHY VOYAGE-ED (4 USP tiles) ───────────────────────────────
+  // Positioned mid-doc after highlights so the client has already seen
+  // the trip summary when they read "why pick us specifically."
+  const whyVoyageEdHTML = `
+    <div style="margin:20px 0 18px;background:#fff;border:1px solid #e3eaf7;border-radius:14px;padding:18px 20px">
+      <div style="font-size:11px;letter-spacing:2.5px;color:#c9961a;font-weight:800;margin-bottom:12px;text-align:center">WHY TRAVELLERS CHOOSE VOYAGE-ED</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <div style="flex:1;min-width:150px;padding:11px;text-align:center;background:linear-gradient(135deg,#fdf9ee,#fff);border-radius:10px;border:1px solid #f0e5c8">
+          <div style="font-size:22px">🛠️</div>
+          <div style="font-size:12px;font-weight:800;color:#0d1b3e;margin-top:4px;line-height:1.3">Veteran Ops Team</div>
+          <div style="font-size:10px;color:#5a6b8c;margin-top:4px;line-height:1.5">Ex–Cox &amp; Kings, MakeMyTrip, Yatra &amp; Kuoni UK handling your booking end-to-end</div>
+        </div>
+        <div style="flex:1;min-width:150px;padding:11px;text-align:center;background:linear-gradient(135deg,#fdf9ee,#fff);border-radius:10px;border:1px solid #f0e5c8">
+          <div style="font-size:22px">✈️</div>
+          <div style="font-size:12px;font-weight:800;color:#0d1b3e;margin-top:4px;line-height:1.3">Amadeus GDS Experts</div>
+          <div style="font-size:10px;color:#5a6b8c;margin-top:4px;line-height:1.5">Real-time airline inventory access — not scraped prices or fake "deals"</div>
+        </div>
+        <div style="flex:1;min-width:150px;padding:11px;text-align:center;background:linear-gradient(135deg,#fdf9ee,#fff);border-radius:10px;border:1px solid #f0e5c8">
+          <div style="font-size:22px">🌍</div>
+          <div style="font-size:12px;font-weight:800;color:#0d1b3e;margin-top:4px;line-height:1.3">On-Ground DMC Partners</div>
+          <div style="font-size:10px;color:#5a6b8c;margin-top:4px;line-height:1.5">Trusted local operators in 40+ countries — one call &amp; it's handled</div>
+        </div>
+        <div style="flex:1;min-width:150px;padding:11px;text-align:center;background:linear-gradient(135deg,#fdf9ee,#fff);border-radius:10px;border:1px solid #f0e5c8">
+          <div style="font-size:22px">🤝</div>
+          <div style="font-size:12px;font-weight:800;color:#0d1b3e;margin-top:4px;line-height:1.3">Dedicated Trip Manager</div>
+          <div style="font-size:10px;color:#5a6b8c;margin-top:4px;line-height:1.5">One person on WhatsApp — before, during &amp; after your trip. No call centres.</div>
+        </div>
+      </div>
+    </div>`;
+
+  // ─── #2 TABLE OF CONTENTS ──────────────────────────────────────────
+  // Built dynamically from what the deal actually has. Each row anchors
+  // to an id= in the main render tree below (see sectionDividerV2 calls).
+  const tocItems = [];
+  tocItems.push(['toc-overview', '📋', 'Trip Overview &amp; Price']);
+  if (showF && flights.length) tocItems.push(['toc-flights', '✈️', 'Your Flights']);
+  if (trains.length) tocItems.push(['toc-trains', '🚆', 'Your Trains']);
+  if (_tiers.length || (showH && hotels.length)) tocItems.push(['toc-stays', '🏨', _tiers.length ? 'Choose Your Stay' : 'Your Stays']);
+  if (cruiseBlocks) tocItems.push(['toc-cruise', '🚢', `Your Cruise${cruises.length > 1 ? 's' : ''}`]);
+  if (landBlocks) tocItems.push(['toc-itinerary', '🗓️', 'Day-wise Journey']);
+  tocItems.push(['toc-inclusions', '✅', 'Inclusions &amp; Exclusions']);
+  tocItems.push(['toc-terms', '📋', 'Booking &amp; Cancellation Terms']);
+  tocItems.push(['toc-legal', '⚖️', 'Legal Terms &amp; Acceptance']);
+  tocItems.push(['toc-payment', '💳', 'Payment Details']);
+
+  const tocHTML = `
+    <div style="margin:0 0 18px;background:linear-gradient(135deg,#fff,#f8fafd);border:1px solid #e3eaf7;border-radius:14px;padding:18px 22px;box-shadow:0 2px 10px rgba(13,27,62,.04)">
+      <div style="font-size:11px;letter-spacing:2.5px;color:#c9961a;font-weight:800;margin-bottom:10px">📑 WHAT'S INSIDE</div>
+      <div style="display:flex;flex-wrap:wrap;gap:4px 0">
+        ${tocItems.map(([anchor, icon, label], i) => `
+          <a href="#${anchor}" style="flex:1 1 48%;display:flex;align-items:center;gap:10px;padding:7px 10px;text-decoration:none;color:#334e82;border-radius:7px;font-size:12px;line-height:1.3;transition:background .15s">
+            <span style="font-size:14px;width:20px;text-align:center">${icon}</span>
+            <span style="flex:1">${label}</span>
+            <span style="font-size:10px;color:#9aa7c4;font-weight:800">${String(i + 1).padStart(2, '0')}</span>
+          </a>`).join('')}
+      </div>
+    </div>`;
+
+  // ─── #16 ENHANCED AGENT SIGNATURE ──────────────────────────────────
+  // Replaces the plain "Warm regards" block with a richer sign-off: brand
+  // avatar circle (initials since we don't store a photo per-user), name,
+  // role, direct WhatsApp CTA, email. Opens straight into WhatsApp with
+  // a pre-filled contextual message about this exact proposal.
+  const _agentName = 'Vishal Sharma';
+  const _agentRole = 'Co-Founder · Voyage-Ed Travels';
+  const _agentPhone = '+91 7009 659 048';
+  const _agentEmail = 'enquiry@voyage-ed.com';
+  const _agentWa = 'https://wa.me/917009659048?text=' + encodeURIComponent('Hi Vishal — I\'d like to discuss my proposal (Ref: ' + ref + ')');
+  const enhancedSignatureHTML = `
+    <div style="margin-top:22px;background:#fff;border:1px solid #e3eaf7;border-radius:14px;padding:18px 22px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;box-shadow:0 2px 10px rgba(13,27,62,.05)">
+      <div style="width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,#c9961a,#f0c842);display:flex;align-items:center;justify-content:center;color:#0d1b3e;font-family:Georgia,serif;font-size:22px;font-weight:800;flex-shrink:0;box-shadow:0 4px 12px rgba(201,150,26,.3);letter-spacing:1px">VS</div>
+      <div style="flex:1;min-width:200px">
+        <div style="font-family:'Playfair Display',Georgia,serif;font-size:14px;color:#7d8bab;font-style:italic">Warm regards,</div>
+        <div style="font-size:17px;font-weight:800;color:#0d1b3e;margin-top:2px">${escHtml(_agentName)}</div>
+        <div style="font-size:11px;color:#5a6b8c;margin-top:2px">${escHtml(_agentRole)}</div>
+        <div style="font-size:11px;color:#5a6b8c;margin-top:3px">📞 <b style="color:#334e82">${escHtml(_agentPhone)}</b> &nbsp;·&nbsp; ✉️ ${escHtml(_agentEmail)}</div>
+      </div>
+      <a href="${_agentWa}" style="background:linear-gradient(135deg,#15803d,#22a04e);color:#fff;text-decoration:none;padding:12px 18px;border-radius:10px;font-size:12.5px;font-weight:800;letter-spacing:.3px;box-shadow:0 3px 10px rgba(21,128,61,.3);white-space:nowrap">💬 WhatsApp Me →</a>
+    </div>`;
+
+    const visaIncludedInDealV2 = (deal.visaVendors || []).some((v) => (Number(v.sellingPrice) || 0) > 0 || (Number(v.costPrice) || 0) > 0);
   const autoIncTextV2 = () => autoIncTextForDealV2(deal);
   const autoExcTextV2 = () => autoExcTextForDealV2(deal, visaIncludedInDealV2);
 
@@ -4317,12 +4449,31 @@ function buildProposalHTMLV2(deal, opts) {
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;color-adjust:exact}body{font-family:'DM Sans',sans-serif;background:#eef2f9;color:#1a2c52}
-.page{max-width:820px;margin:0 auto;background:#f7fafd}
+.page{max-width:820px;margin:0 auto;background:#f7fafd;position:relative}
 h1,h2,.serif{font-family:'Playfair Display',serif}
-@media print{ html,body{background:#fff;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important} .noprint{display:none} .ve-interactive{display:none!important} .ve-printsign{display:block!important} img{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;image-rendering:auto} }
-@page{margin:8mm}
+a{color:inherit;text-decoration:none}
+a[href^="#"]:hover{background:#eef3fc}
+.ve-watermark{display:none}
+.ve-print-footer{display:none}
+@media print{
+  html,body{background:#fff;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+  .noprint{display:none}
+  .ve-interactive{display:none!important}
+  .ve-printsign{display:block!important}
+  img{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;image-rendering:auto}
+  .ve-watermark{display:block!important;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-28deg);font-family:'Playfair Display',serif;font-size:140px;font-weight:800;color:#0d1b3e;opacity:0.035;letter-spacing:8px;z-index:0;pointer-events:none;white-space:nowrap}
+  .ve-print-footer{display:block!important;position:fixed;bottom:4mm;left:0;right:0;text-align:center;font-size:8.5px;color:#7d8bab;letter-spacing:.5px;z-index:9}
+}
+@page{
+  margin:12mm 10mm 14mm 10mm;
+  @bottom-center{content:"Voyage-Ed Travels  ·  Page " counter(page) " of " counter(pages);font-family:'DM Sans',sans-serif;font-size:9px;color:#7d8bab;letter-spacing:.5px}
+  @bottom-right{content:"enquiry@voyage-ed.com";font-family:'DM Sans',sans-serif;font-size:9px;color:#7d8bab}
+  @bottom-left{content:"+91 70096 59048";font-family:'DM Sans',sans-serif;font-size:9px;color:#7d8bab}
+}
 </style></head><body>
 <div class="page">
+  <div class="ve-watermark" aria-hidden="true">VOYAGE-ED</div>
+  <div class="ve-print-footer" aria-hidden="true">Voyage-Ed Travels  ·  +91 70096 59048  ·  enquiry@voyage-ed.com  ·  voyage-ed.com</div>
   <div id="veHero" style="position:relative;height:96vh;min-height:640px;overflow:hidden;background:#0d1b3e;display:flex;flex-direction:column;justify-content:flex-end">
     <img src="${cover}" alt="" crossorigin="anonymous" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;z-index:0;display:block"/>
     <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,21,48,.25),rgba(10,21,48,.78) 75%);z-index:1"></div>
@@ -4342,31 +4493,36 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
 
   <div style="padding:34px 36px">
     ${statsRibbon}
+    ${trustStripHTML}
+    ${tocHTML}
+    <div id="toc-overview" style="scroll-margin-top:12px"></div>
     ${priceBlock}
     ${highlightsHTML}
+    ${whyVoyageEdHTML}
     ${buildRouteMapBlockV2(deal)}
-    ${showF ? `<h2 style="font-size:22px;color:#0d1b3e;margin:6px 0 14px">✈️ Your Flights</h2>${flightBlocks}` : ''}
-    ${trains.length ? `<h2 style="font-size:22px;color:#0d1b3e;margin:6px 0 14px">🚆 Your Trains</h2>${trainBlocks}` : ''}
+    ${showF ? `${sectionDividerV2('✈️', 'Your Flights', 'toc-flights')}${flightBlocks}` : ''}
+    ${trains.length ? `${sectionDividerV2('🚆', 'Your Trains', 'toc-trains')}${trainBlocks}` : ''}
     ${tierOptionsBlock}
-    ${showH && hotels.length && !tierOptionsBlock ? `<h2 style="font-size:22px;color:#0d1b3e;margin:20px 0 14px">🏨 Your Stays</h2>${hotelBlocks}` : ''}
-    ${cruiseBlocks ? `<h2 style="font-size:22px;color:#0d1b3e;margin:20px 0 14px">🚢 Your Cruise${cruises.length > 1 ? 's' : ''}</h2>${cruiseBlocks}` : ''}
-    ${landBlocks ? `<h2 style="font-size:22px;color:#0d1b3e;margin:20px 0 14px">🗓️ Day-wise Journey</h2>${aiIntroText ? `<div style="background:linear-gradient(135deg,#fdf6e5,#fffdf6);border:1px dashed #c9961a;border-radius:12px;padding:16px 20px;margin-bottom:16px;font-family:Georgia,'Times New Roman',serif;font-size:13px;line-height:1.8;color:#5a4a1a;font-style:italic">${escHtml(aiIntroText)}</div>` : ''}${timelineHTML}${landBlocks}` : ''}
+    ${showH && hotels.length && !tierOptionsBlock ? `${sectionDividerV2('🏨', 'Your Stays', 'toc-stays')}${hotelBlocks}` : ''}
+    ${cruiseBlocks ? `${sectionDividerV2('🚢', 'Your Cruise' + (cruises.length > 1 ? 's' : ''), 'toc-cruise')}${cruiseBlocks}` : ''}
+    ${landBlocks ? `${sectionDividerV2('🗓️', 'Day-wise Journey', 'toc-itinerary')}${aiIntroText ? `<div style="background:linear-gradient(135deg,#fdf6e5,#fffdf6);border:1px dashed #c9961a;border-radius:12px;padding:16px 20px;margin-bottom:16px;font-family:Georgia,'Times New Roman',serif;font-size:13px;line-height:1.8;color:#5a4a1a;font-style:italic">${escHtml(aiIntroText)}</div>` : ''}${timelineHTML}${landBlocks}` : ''}
 
-    <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:22px">
+    ${sectionDividerV2('✅', 'Inclusions &amp; Exclusions', 'toc-inclusions')}
+    <div style="display:flex;gap:14px;flex-wrap:wrap">
       <div style="flex:1;min-width:250px">
-        <h2 style="font-size:16px;color:#15803d;margin:0 0 8px">✅ What's Included</h2>
+        <h3 style="font-size:14px;color:#15803d;margin:0 0 8px;font-family:'Playfair Display',Georgia,serif">What's Included</h3>
         <div style="background:#fff;border:1px solid #d3ecd9;border-radius:14px;padding:14px 18px;font-size:12px;line-height:2;color:#33415e">
           ${(o.incText != null ? o.incText : autoIncTextV2()).split(/\n+/).map((x) => x.trim()).filter(Boolean).map((x) => '✅ ' + escHtml(x)).join('<br>')}
         </div>
       </div>
       <div style="flex:1;min-width:250px">
-        <h2 style="font-size:16px;color:#b4540a;margin:0 0 8px">ℹ️ Not Included</h2>
+        <h3 style="font-size:14px;color:#b4540a;margin:0 0 8px;font-family:'Playfair Display',Georgia,serif">Not Included</h3>
         <div style="background:#fff;border:1px solid #f3e3cf;border-radius:14px;padding:14px 18px;font-size:12px;line-height:2;color:#33415e">
           ${(o.excText != null ? o.excText : autoExcTextV2()).split(/\n+/).map((x) => x.trim()).filter(Boolean).map((x) => '✖ ' + escHtml(x)).join('<br>')}
         </div>
       </div>
     </div>
-    <h2 style="font-size:18px;color:#0d1b3e;margin:24px 0 10px">📋 Booking Terms &amp; Cancellation Policy</h2>
+    ${sectionDividerV2('📋', 'Booking &amp; Cancellation Terms', 'toc-terms')}
     <div style="background:#fff;border:1px solid #e3eaf7;border-radius:14px;padding:16px 20px;font-size:11.5px;line-height:1.9;color:#4a5772">
       <div style="font-size:10px;letter-spacing:2px;color:#c9961a;font-weight:800;margin-bottom:6px">BOOKING &amp; PAYMENT POLICY</div>
       • A <b style="color:#0d1b3e">non-refundable deposit of ₹20,000 per person</b> is required to initiate a booking, OR the actual hotel, flight &amp; land component minimum due — whichever is higher.<br>
@@ -4386,11 +4542,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
     ${payBlock}
     ${legalTC}
     ${bankPaymentBlock}
-    <div style="margin-top:22px;display:flex;justify-content:flex-end"><div style="text-align:right">
-      <div style="font-family:'Playfair Display',serif;font-size:17px;color:#0d1b3e;font-style:italic">Warm regards,</div>
-      <div style="font-size:12.5px;font-weight:800;color:#0d1b3e;margin-top:2px">Vishal Sharma &amp; Sahitya Singh</div>
-      <div style="font-size:10.5px;color:#7d8bab">Founders · Voyage-Ed Travels</div>
-    </div></div>
+    ${enhancedSignatureHTML}
     <div style="margin-top:26px;background:linear-gradient(135deg,#0d1b3e,#1a3060);border-radius:16px;padding:20px 24px;display:flex;align-items:center;gap:16px;color:#fff;flex-wrap:wrap">
       <div style="background:#fff;border-radius:10px;padding:6px 12px"><img src="${VE_LOGO}" style="height:34px;display:block"/></div>
       <div style="flex:1;font-size:12px;line-height:1.8"><b style="color:#f0c842">Ready to make it happen?</b><br>📞 +91 70096 59048 · ✉️ enquiry@voyage-ed.com · 🌐 voyage-ed.com<br>GMADA Aerocity, Mohali · Learn · Travel · Explore</div>
