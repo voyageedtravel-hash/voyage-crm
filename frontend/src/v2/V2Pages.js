@@ -3638,6 +3638,17 @@ const autoExcTextForDealV2 = (deal, visaIncludedOverride) => {
 };
 
 function buildProposalHTMLV2(deal, opts) {
+  // ─── #3 SECTION DIVIDER HELPER (hoisted top-of-function) ───────────
+  // Gold/navy band with icon + title + anchor id. Declared BEFORE any
+  // template literal in this function that interpolates it (legalTC,
+  // tierOptionsBlock, etc), or Babel's `const` TDZ breaks the PDF with
+  // "Cannot access 'sectionDividerV2' before initialization".
+  const sectionDividerV2 = (icon, title, anchor) => `
+    <div ${anchor ? `id="${anchor}"` : ''} style="display:flex;align-items:center;gap:14px;margin:24px 0 14px;padding:12px 18px;background:linear-gradient(90deg,#0d1b3e 0%,#1a3060 60%,rgba(201,150,26,.95) 100%);border-radius:12px;box-shadow:0 3px 12px rgba(13,27,62,.15);scroll-margin-top:12px">
+      <div style="width:38px;height:38px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0;box-shadow:0 2px 6px rgba(0,0,0,.12)">${icon}</div>
+      <h2 style="font-family:'Playfair Display',Georgia,serif;font-size:19px;color:#fff;margin:0;letter-spacing:.4px;text-shadow:0 1px 2px rgba(0,0,0,.2)">${title}</h2>
+    </div>`;
+
   const o = { mode: 'full', showPrice: true, coverUrl: '', incText: null, excText: null, ...(opts || {}) };
   const cover = o.coverUrl ? o.coverUrl : pickFallbackCoverV2(deal);
 
@@ -4322,15 +4333,6 @@ function buildProposalHTMLV2(deal, opts) {
         <b style="color:#b4540a">⚠️ IMPORTANT:</b> Please pay <b>ONLY</b> to the account shown above. Voyage-Ed will <b>never</b> ask you to transfer funds to any personal account, individual UPI ID, or any other bank account. After payment, please share the transaction screenshot on WhatsApp <b>+91 70096 59048</b> for instant confirmation.
       </div>
       <div style="margin-top:8px;font-size:10px;color:#7d8bab;text-align:center">Reference: <b style="color:#0d1b3e">${escHtml(ref)}</b> — kindly mention this in the payment remark for faster reconciliation.</div>
-    </div>`;
-
-  // ─── #3 SECTION DIVIDER HELPER ─────────────────────────────────────
-  // Gold/navy band with icon + title + anchor id. Replaces plain h2
-  // headers so each section reads as a deliberate break, not just big text.
-  const sectionDividerV2 = (icon, title, anchor) => `
-    <div ${anchor ? `id="${anchor}"` : ''} style="display:flex;align-items:center;gap:14px;margin:24px 0 14px;padding:12px 18px;background:linear-gradient(90deg,#0d1b3e 0%,#1a3060 60%,rgba(201,150,26,.95) 100%);border-radius:12px;box-shadow:0 3px 12px rgba(13,27,62,.15);scroll-margin-top:12px">
-      <div style="width:38px;height:38px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0;box-shadow:0 2px 6px rgba(0,0,0,.12)">${icon}</div>
-      <h2 style="font-family:'Playfair Display',Georgia,serif;font-size:19px;color:#fff;margin:0;letter-spacing:.4px;text-shadow:0 1px 2px rgba(0,0,0,.2)">${title}</h2>
     </div>`;
 
   // ─── #11 TRUST STRIP ───────────────────────────────────────────────
