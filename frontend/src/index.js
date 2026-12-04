@@ -77,13 +77,24 @@ function initVoyagePages() {
   };
   document.body.appendChild(togglePages);
 
+  // Keep the overlay's left padding in sync with whether the sidebar is
+  // visible AT THIS viewport width. Under 900 px the sidebar is hidden (a
+  // slide-in drawer), so reserving 240 px for it just squeezed the V2 page
+  // into the right half of the screen on phones — which is why the two-
+  // column dashboard stacked and overlapped. Use a CSS class instead of
+  // an inline paddingLeft so the viewport media query can drive it.
+  const applyOverlayPadding = () => {
+    if (window.innerWidth <= 900) container.style.paddingLeft = '0px';
+    else container.style.paddingLeft = '240px';
+  };
+
   function render() {
     const on = isV2Pages();
     const hasToken = !!localStorage.getItem('token');
 
     if (on && hasToken) {
       container.style.display = 'block';
-      container.style.paddingLeft = '240px'; // room for sidebar
+      applyOverlayPadding();
       pagesRoot.render(<V2Pages />);
     } else {
       container.style.display = 'none';
@@ -93,6 +104,13 @@ function initVoyagePages() {
   }
 
   render();
+
+  // React to viewport resizes (rotate / split-screen) too.
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(applyOverlayPadding, 120);
+  });
 
   window.addEventListener('storage', (e) => {
     if (e.key === 'voyage:v2pages' || e.key === 'token') render();

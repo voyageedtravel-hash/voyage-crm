@@ -1394,7 +1394,12 @@ function DashboardV2({ leads, onDealClick, onLeadCreated }) {
         <div className="v2-panel">
           <div className="v2-panel-header">
             <h3 className="v2-panel-title">Upcoming Departures</h3>
-            <button type="button" className="v2-view-all" onClick={(e) => e.preventDefault()} style={{background:"none",border:"none",cursor:"pointer",padding:0,font:"inherit"}}>View all →</button>
+            <button
+              type="button"
+              className="v2-view-all"
+              onClick={() => { if (window.__voyagePagesNav) window.__voyagePagesNav('live'); }}
+              style={{background:"none",border:"none",cursor:"pointer",padding:0,font:"inherit"}}
+            >View all →</button>
           </div>
 
           {upcomingDepartures.length === 0 ? (
@@ -1437,7 +1442,12 @@ function DashboardV2({ leads, onDealClick, onLeadCreated }) {
         <div className="v2-panel">
           <div className="v2-panel-header">
             <h3 className="v2-panel-title">Follow-ups Today</h3>
-            <button type="button" className="v2-view-all" onClick={(e) => e.preventDefault()} style={{background:"none",border:"none",cursor:"pointer",padding:0,font:"inherit"}}>View all →</button>
+            <button
+              type="button"
+              className="v2-view-all"
+              onClick={() => { if (window.__voyagePagesNav) window.__voyagePagesNav('leads'); }}
+              style={{background:"none",border:"none",cursor:"pointer",padding:0,font:"inherit"}}
+            >View all →</button>
           </div>
 
           {followUps.length === 0 ? (
