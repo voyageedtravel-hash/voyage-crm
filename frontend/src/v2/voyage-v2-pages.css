@@ -1929,6 +1929,11 @@
   .v2-destinations { grid-template-columns: repeat(2, 1fr); }
   .v2-hero-facts { grid-template-columns: repeat(2, 1fr); gap: 20px; }
   .v2-finance-ribbon { grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  /* Dashboard's departures + follow-ups two-column grid must collapse to
+     ONE column on tablet/phone, or both panels render in half the width
+     and their internal content overlaps violently. */
+  .v2-two-col { grid-template-columns: 1fr !important; gap: 16px; }
+  .v2-panel { padding: 20px 18px; }
 }
 
 /* ─── UPDATES: match approved mockups more precisely ───── */
@@ -2567,17 +2572,52 @@ html { scroll-behavior: smooth; scroll-padding-top: 20px; }
   .v2-finance-ribbon > div {
     padding: 14px !important;
   }
-  /* Schedule / dep rows: stack */
+  /* Schedule / dep rows: stack.
+     IMPORTANT — .v2-dep-row is a `display:grid` with three fixed columns at
+     desktop. On a phone the "1fr" middle column goes negative (name + deal
+     number + date string can't fit in ~140 px alongside status pill + price
+     column) and the grid cells overlap — client name lands on top of price,
+     deal number on top of "fully paid", etc. Switching to `flex-direction:
+     column` alone does NOT help a grid container — had to change `display`
+     itself to flex, and let each child take full width. */
   .v2-dep-row {
+    display: flex !important;
     flex-direction: column !important;
-    align-items: flex-start !important;
-    gap: 6px !important;
-    padding: 12px !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+    padding: 14px 12px !important;
+    grid-template-columns: unset !important;
   }
+  .v2-dep-row > div {
+    width: 100%;
+  }
+  .v2-dep-days {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    width: auto !important;
+    padding: 6px 12px !important;
+    border-radius: 999px !important;
+    align-self: flex-start;
+  }
+  .v2-dep-days-num { font-size: 13px !important; }
+  .v2-dep-days-label {
+    margin-top: 0 !important;
+    font-size: 10px !important;
+    letter-spacing: 1px !important;
+  }
+  .v2-dep-value { text-align: left !important; }
   .v2-dep-amount,
   .v2-schedule-amount {
-    align-self: flex-end;
+    display: block;
   }
+  /* Follow-up head: name can be long on mobile; let the chip stay on its
+     own line rather than squeezing a long name against it. */
+  .v2-fu-head {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .v2-fu-name { flex: 1 1 auto; min-width: 0; word-break: break-word; }
   /* Breadcrumb smaller */
   .v2-crumb,
   .v2-crumb-link,
