@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { splitDays, dateHeading, joinLines } from "./v2/days";
+import { useBook } from "./v2/books";
+import { accountsBook } from "./v2/accounts";
 import Login from "./Login";
 
 // ─── TOAST NOTIFICATIONS ──────────────────────────────────────────────────────
@@ -793,32 +795,6 @@ const VENDORS_KEY = "travelcrm_vendors";
 const DEALS_KEY = "travelcrm_all_deals";
 const ACCOUNTS_KEY = "travelcrm_accounts";
 
-// ── ACCOUNTS: cash boxes, bank, expenses, ledger entries (per month) ──────
-// A recurring rule fires once per month and materialises a ledger row on that
-// day; the user can edit the amount if the day arrives and reality differs.
-const defaultAccounts = () => ({
-  bankBalance:"",                      // user edits — one bank account
-  cashLocations:[                      // wherever cash physically sits
-    {id:uid(), name:"Company (Vishal)", amount:"900", note:""},
-    {id:uid(), name:"Sahitya", amount:"118000", note:"16k Nikhil Agarwal tickets · 2k Ramakant Chauhan hotel · 100k Ramakant Chauhan USA visa"},
-  ],
-  recurring:[                          // fires monthly → creates a ledger row
-    {id:uid(), name:"Rent",              amount:"27308", day:15, kind:"expense",         active:true, note:"office rent"},
-    {id:uid(), name:"Netlify",           amount:"860",   day:6,  kind:"expense",         active:true, note:"hosting"},
-    {id:uid(), name:"Claude API",        amount:"2400",  day:29, kind:"expense",         active:true, note:"AI"},
-    {id:uid(), name:"Gursimran salary",  amount:"3000",  day:9,  kind:"salary",          active:true, note:""},
-    {id:uid(), name:"Harman salary",     amount:"",      day:27, kind:"salary",          active:true, note:"joined 27 Jul 2026 — first month pro-rated on 15 Aug"},
-    {id:uid(), name:"GST payment",       amount:"",      day:16, kind:"gst",             active:true, note:"GST to the government. Decide and enter the amount on the 14th-16th of each month"},
-    {id:uid(), name:"Vishal salary",     amount:"",      day:16, kind:"salary",          active:true, note:"variable — enter each month"},
-    {id:uid(), name:"Sahitya salary",    amount:"",      day:16, kind:"salary",          active:true, note:"variable — enter each month"},
-  ],
-  ledger:[],                           // { id, date, kind, party, amount, note, source, dealId? }
-  materialisedMonths:[],               // ["2026-08", ...] — so we don't create the same recurring row twice
-  frozenMonths:{},                     // {"2026-07": {locked:true, unlockedBy:null, unlockedAt:null}}
-  commitments:[],                      // AI advisor memory: {id, date, kind, note, dealNumber?, amount?, status:"open|done|cancelled", resolvedAt?}
-});
-const loadAccounts = () => { try { const v=localStorage.getItem(ACCOUNTS_KEY); return v?{...defaultAccounts(),...JSON.parse(v)}:defaultAccounts(); } catch(e){return defaultAccounts();} };
-const saveAccounts = (a) => { try { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(a)); } catch(e){} };
 
 const loadDeal = () => { try { const d=localStorage.getItem(STORAGE_KEY); return d?JSON.parse(d):null; } catch(e){return null;} };
 // Purani-shape deals (missing fields) ko safe banata hai — har array field guaranteed
@@ -1200,11 +1176,15 @@ export default function TravelCRM() {
   // Dashboard KPI drilldown — { title, deals:[{deal,value,label}] }
   const [drilldown,setDrilldown]=useState(null);
   // ── Accounts (ledger, cash, bank, recurring rules) ────────────────────
-  const [accounts,setAccounts]=useState(loadAccounts());
-  useEffect(()=>{ saveAccounts(accounts); },[accounts]);
+  // One shared copy on the server, used by this view and the V2 pages.
+  const {data:accounts,status:accountsStatus}=useBook(accountsBook);
+  const setAccounts=accountsBook.set;
   // Once per month: materialise every active recurring rule into the ledger
-  // as of that month's target day. Runs on load; idempotent via materialisedMonths.
+  // as of that month's target day. Waits until this device is in step with the
+  // server; row ids are fixed per rule and month, so two devices opening the CRM
+  // at the same time cannot add the same row twice.
   useEffect(()=>{
+    if(accountsStatus!=="saved") return;
     const now=new Date();
     const y=now.getFullYear(), m=now.getMonth()+1;
     const key=`${y}-${String(m).padStart(2,"0")}`;
@@ -1213,7 +1193,7 @@ export default function TravelCRM() {
       if((a.materialisedMonths||[]).includes(key)) return a;
       const rows=(a.recurring||[]).filter(r=>r.active).map(r=>{
         const d=new Date(y, m-1, Math.min(r.day||1, new Date(y,m,0).getDate()));
-        return {id:uid(), date:d.toISOString().slice(0,10),
+        return {id:`rec_${r.id}_${key}`, date:d.toISOString().slice(0,10),
           kind:r.kind||"expense", party:r.name,
           amount:r.amount||"", note:r.note||"", source:"recurring", ruleId:r.id};
       });
@@ -1221,7 +1201,7 @@ export default function TravelCRM() {
         materialisedMonths:[...(a.materialisedMonths||[]), key]};
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[]);
+  },[accountsStatus]);
   const [dateTo,setDateTo]=useState("");
   const [dateMode,setDateMode]=useState("query");   // query | travel | booking
   const [stageTab,setStageTab]=useState("All");     // deal-list status tab
@@ -2696,7 +2676,7 @@ If it's the first turn, ALWAYS start with type "ask" — never suggest salary un
       generatedAt: new Date().toISOString(),
       source: "voyage-crm frontend",
       deals: loadAllDeals(),
-      accounts: (()=>{ try { return JSON.parse(localStorage.getItem(ACCOUNTS_KEY)||"null"); } catch(e){ return null; } })(),
+      accounts: accountsBook.get().data,
       other: (()=>{ const o={}; try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k&&k.startsWith("travelcrm_")&&k!==DEALS_KEY&&k!==ACCOUNTS_KEY) o[k]=localStorage.getItem(k); } }catch(e){} return o; })(),
     };
     const blob=new Blob([JSON.stringify(snap,null,2)],{type:"application/json"});
@@ -3338,7 +3318,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
                 </div>
                 <div style={{display:"flex",gap:8}}>
                   <button onClick={addLedgerRow} className="btn btn-sm">+ Add Row</button>
-                  <button onClick={()=>{ saveAccounts(accounts); window.veToast&&window.veToast("✓ Saved","success"); }} className="btn btn-sm" style={{background:"#15803d",color:"#fff",borderColor:"#15803d"}}>💾 Save</button>
+                  <button onClick={()=>{ accountsBook.sync().then(()=>window.veToast&&window.veToast(accountsBook.get().status==="saved"?"✓ Saved on the server":"Server not reachable. Saved on this device.",accountsBook.get().status==="saved"?"success":"warning")); }} className="btn btn-sm" style={{background:"#15803d",color:"#fff",borderColor:"#15803d"}}>💾 Save</button>
                 </div>
               </div>
               <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>

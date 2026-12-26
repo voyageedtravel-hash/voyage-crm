@@ -14,6 +14,10 @@
 
 import React, { useState, useEffect, useMemo, useCallback, Suspense, lazy } from 'react';
 import { jdOn, paxTotal, hasGroupRates, withAverage, servicePax, serviceGroupNames, groupsFor, splitDeal, sumPax, paxText, groupPax, groupErrors, newGroup, tripSpan, fmtDate, dayNo, JD_KINDS } from './jd';
+import { QUOTE_FIELDS, extractQuoteFields, quoteTopLevel, activeQuoteIndexOf, bootstrapQuotes } from './quotes';
+import { mergeDeal, clashText } from './merge';
+import { useBook } from './books';
+import { accountsBook, vendorNotesBook } from './accounts';
 import { splitDays, introText, dateHeading, dayNumbers, joinLines } from './days';
 import { JDQuestion, JDPanel } from './JoiningDirect';
 
@@ -501,44 +505,6 @@ const paxOf = (lead) => n(lead.adults) + n(lead.children) + n(lead.infants);
 // unchanged — the Quotation PDF generator in particular is fed
 // deal-as-active-quote without any code change.
 const MAX_QUOTES = 6;
-const QUOTE_FIELDS = [
-  'destination', 'travelDates', 'adults', 'children', 'infants', 'nights',
-  'hotelVendors', 'flightVendors', 'cruiseVendors', 'landVendors',
-  'trainVendors', 'cabVendors', 'visaVendors', 'insuranceVendors', 'activityVendors', 'transferVendors',
-  'jd', 'useTiers', 'tiers', 'occupancyPricingRows', 'pricingRows', 'paxPricingMode',
-  'aiItineraryText', 'aiItineraryVibe',
-  'cancellationRules', 'cancellationNotes', 'quoteValidTill',
-  'proposalDefaults',
-];
-function extractQuoteFields(src) {
-  const out = {};
-  for (const f of QUOTE_FIELDS) if (src && src[f] !== undefined) out[f] = src[f];
-  return out;
-}
-// Every quote field with an explicit value, so a field the target quote never
-// had (e.g. custom rows, Joining Direct) can't be left behind from the last one.
-const QUOTE_LIST_FIELDS = new Set(['tiers', 'occupancyPricingRows', 'pricingRows', 'cancellationRules']);
-function quoteTopLevel(quote) {
-  const out = {};
-  for (const f of QUOTE_FIELDS) {
-    if (quote && quote[f] !== undefined) out[f] = quote[f];
-    else if (/Vendors$/.test(f) || QUOTE_LIST_FIELDS.has(f)) out[f] = [];
-    else out[f] = f === 'jd' || f === 'proposalDefaults' ? null : '';
-  }
-  return out;
-}
-// Which quote the deal's top-level fields belong to. Deals saved before
-// activeQuoteId existed: pick the quote sharing the most services/details.
-function activeQuoteIndexOf(deal) {
-  const qs = Array.isArray(deal.quotes) ? deal.quotes : [];
-  if (qs.length < 2) return 0;
-  const byId = qs.findIndex((q) => q.id && q.id === deal.activeQuoteId);
-  if (byId >= 0) return byId;
-  const ids = new Set(QUOTE_FIELDS.filter((f) => /Vendors$/.test(f)).flatMap((f) => (deal[f] || []).map((v) => v.id)));
-  const score = qs.map((q) => QUOTE_FIELDS.filter((f) => /Vendors$/.test(f)).flatMap((f) => q[f] || []).filter((v) => ids.has(v.id)).length * 10
-    + (q.destination && q.destination === deal.destination ? 5 : 0) + (q.travelDates && q.travelDates === deal.travelDates ? 1 : 0));
-  return score.indexOf(Math.max(...score));
-}
 function liftQuoteToDeal(deal, quote) {
   const next = { ...deal };
   for (const f of QUOTE_FIELDS) {
@@ -577,20 +543,6 @@ function makeEmptyQuote(label) {
     cancellationRules: [], cancellationNotes: '', quoteValidTill: '',
     createdAt: new Date().toISOString(),
   };
-}
-function bootstrapQuotes(deal) {
-  // Backward-compat: if the deal was created before multi-destination
-  // was a feature, it has no `quotes` array — all destination fields
-  // live at the top level. Wrap those fields into a single quote[0]
-  // so the new UI can treat every deal uniformly.
-  if (Array.isArray(deal.quotes) && deal.quotes.length > 0) return deal.quotes;
-  return [{
-    id: 'q_legacy_' + (deal._id || 'x'),
-    label: deal.destination || 'Quote 1',
-    status: deal.stage === 'Booked' ? 'won' : (deal.stage === 'Lost' ? 'lost' : 'draft'),
-    createdAt: deal.createdAt || new Date().toISOString(),
-    ...extractQuoteFields(deal),
-  }];
 }
 function quoteCostINR(q) {
   // Mirror of costINR() but on a quote snapshot
@@ -695,7 +647,7 @@ function BackupRestoreModal({ leads, onClose }) {
       generatedAt: new Date().toISOString(),
       source: 'voyage-crm V2 frontend',
       deals: leads || [],
-      accounts: loadAccountsV2(),
+      accounts: accountsBook.get().data,
     };
     const blob = new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -853,7 +805,7 @@ function VendorDuesModal({ leads, onClose, onDealClick }) {
         <div style={{ padding: '18px 24px', borderBottom: '1px solid #e8ecf5', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 18, fontWeight: 600, color: '#0d1b3e', margin: 0 }}>💸 Vendor Dues Board</h3>
-            <div style={{ fontSize: 12, color: '#6b7a99', marginTop: 2 }}>Kul {fmtINR(total)} vendor payments pending — {rows.length} deal{rows.length !== 1 ? 's' : ''} me</div>
+            <div style={{ fontSize: 12, color: '#6b7a99', marginTop: 2 }}>{fmtINR(total)} pending to vendors across {rows.length} deal{rows.length !== 1 ? 's' : ''}</div>
           </div>
           <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 18, cursor: 'pointer', color: '#6b7a99' }}>✕</button>
         </div>
@@ -1678,7 +1630,7 @@ function NewLeadModal({ onClose, onCreated, allLeads }) {
       window.veToast && window.veToast('Lead created ✓', 'success');
       onCreated(created);
     } catch (e) {
-      setErr('Could not save — check connection and try again.');
+      setErr(saveErr());
       setSaving(false);
     }
   };
@@ -2441,7 +2393,7 @@ function LeadsV2({ leads, onDealClick, mode = 'active', onLeadCreated }) {
                     if (!note || !note.trim()) return;
                     try {
                       const combined = selected.remarks ? `${selected.remarks}\n${note.trim()}` : note.trim();
-                      await patchDeal(selected._id, { remarks: combined });
+                      await patchDeal(selected, { remarks: combined });
                       window.veToast && window.veToast('Note added ✓', 'success');
                       onLeadCreated && onLeadCreated();
                     } catch (e) {
@@ -3466,14 +3418,45 @@ function ModalShell({ title, onClose, onSubmit, saving, err, children, submitLab
   );
 }
 
-async function patchDeal(dealId, patch) {
-  const res = await fetch(`${apiBase()}/api/leads/${dealId}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify(patch),
-  });
-  if (!res.ok) throw new Error('Server error ' + res.status);
-  return res.json();
+/* Save changes to a deal. Pass the deal object the change was made from (not
+   just its id): if someone else saved the same deal meanwhile, both sets of
+   changes are combined. If both changed the very same thing, nothing is
+   overwritten: the latest version loads on screen and the user saves again. */
+const _myLastRev = new Map();
+let _lastSaveError = '';
+const saveErr = () => _lastSaveError || 'Could not save — check connection and try again.';
+async function patchDeal(ref, patch) {
+  _lastSaveError = '';
+  const isDeal = !!ref && typeof ref === 'object';
+  const url = `${apiBase()}/api/leads/${isDeal ? ref._id : ref}`;
+  let body = isDeal ? { ...patch, _baseRev: ref._rev || 0 } : patch;
+  let combined = false;
+  for (let i = 0; i < 6; i += 1) {
+    const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      if (combined) window.veToast && window.veToast('Saved, together with changes made on another screen ✓', 'success');
+      if (data._rev) _myLastRev.set(data._id, data._rev);
+      return data;
+    }
+    if (res.status !== 409 || data.code !== 'STALE') {
+      if (res.status === 409) _lastSaveError = data.error || '';
+      throw new Error(data.error || 'Server error ' + res.status);
+    }
+    const cur = await fetch(url, { headers: authHeaders() });
+    if (!cur.ok) throw new Error('Server error ' + cur.status);
+    const current = await cur.json();
+    const m = mergeDeal(ref, patch, current);
+    if (m.clashes.length) {
+      _lastSaveError = `This was just changed on another screen too (${clashText(m.clashes)}). The latest version is now loaded. Check it and save again.`;
+      window.dispatchEvent(new CustomEvent('ve-deal-latest', { detail: m.view }));
+      window.veToast && window.veToast(_lastSaveError, 'warning');
+      throw new Error(_lastSaveError);
+    }
+    combined = _myLastRev.get(current._id) !== current._rev;
+    body = { ...m.patch, _baseRev: current._rev || 0 };
+  }
+  throw new Error('Server busy, try again');
 }
 
 /* ─── AI EXTRACT — screenshot / PDF → structured JSON ───
@@ -5644,12 +5627,12 @@ function LinkDestinationsModal({ deal, allLeads, onClose, onSaved }) {
       const eid = deal.enquiryId || ('enq_' + Date.now());
       let updatedSelf = deal;
       if (!deal.enquiryId) {
-        updatedSelf = await patchDeal(deal._id, { enquiryId: eid, auditLog: [...(deal.auditLog || []), logEntryStatic('Linked to combined enquiry')] });
+        updatedSelf = await patchDeal(deal, { enquiryId: eid, auditLog: [...(deal.auditLog || []), logEntryStatic('Linked to combined enquiry')] });
       }
       await Promise.all(
         Array.from(selectedIds).map((id) => {
           const other = candidates.find((c) => c._id === id);
-          return patchDeal(id, { enquiryId: eid, auditLog: [...(other?.auditLog || []), logEntryStatic('Linked to combined enquiry')] });
+          return patchDeal(other || id, { enquiryId: eid, auditLog: [...(other?.auditLog || []), logEntryStatic('Linked to combined enquiry')] });
         })
       );
       window.veToast && window.veToast(`Linked ${selectedIds.size + 1} destinations ✓`, 'success');
@@ -5723,19 +5706,10 @@ function EditDealNumberModal({ deal, allLeads, onClose, onSaved }) {
     if (!canSubmit) return;
     setSaving(true); setErr('');
     try {
-      // Fetch directly instead of using patchDeal() so we can read the
-      // backend's 409 Conflict message verbatim and show it to the user.
-      // patchDeal throws a generic "Server error 409" which isn't helpful.
-      const res = await fetch(`${apiBase()}/api/leads/${deal._id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', ...authHeaders() },
-        body: JSON.stringify({
-          dealNumber: trimmed,
-          auditLog: [...(deal.auditLog || []), logEntryStatic(`Deal number changed: ${deal.dealNumber || '(none)'} → ${trimmed}`)],
-        }),
+      const data = await patchDeal(deal, {
+        dealNumber: trimmed,
+        auditLog: [...(deal.auditLog || []), logEntryStatic(`Deal number changed: ${deal.dealNumber || '(none)'} → ${trimmed}`)],
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `Server error ${res.status}`);
       window.veToast && window.veToast(`Deal number updated to ${trimmed} ✓`, 'success');
       onSaved(data);
     } catch (ex) {
@@ -5874,7 +5848,7 @@ function LandVoucherAIModal({ deal, onClose }) {
           emergencyContact: extracted.emergencyContact || l.emergencyContact || '',
           confirmationNo: extracted.confirmationNo || l.confirmationNo || '',
         } : l);
-        await patchDeal(deal._id, { landVendors: updatedLands });
+        await patchDeal(deal, { landVendors: updatedLands });
       } else {
         const newLand = {
           id: 'ld_' + Date.now(), name: extracted.vendorName || 'DMC',
@@ -5883,7 +5857,7 @@ function LandVoucherAIModal({ deal, onClose }) {
           vendorTC: extracted.vendorTC || '', meetingPoints: extracted.meetingPoints || '',
           emergencyContact: extracted.emergencyContact || '', payments: [],
         };
-        await patchDeal(deal._id, { landVendors: [newLand] });
+        await patchDeal(deal, { landVendors: [newLand] });
       }
       window.veToast && window.veToast('Saved to land vendor — now click "🎫 Vouchers" to generate', 'success');
       onClose();
@@ -6950,7 +6924,7 @@ function AIItineraryModal({ deal, onClose, onSaved }) {
   const doAttach = async (text) => {
     setSaving(true);
     try {
-      const updated = await patchDeal(deal._id, { aiItineraryText: text, aiItineraryVibe: vibe });
+      const updated = await patchDeal(deal, { aiItineraryText: text, aiItineraryVibe: vibe });
       onSaved && onSaved(updated);
       window.veToast && window.veToast('Itinerary attached — will appear in Proposal & Quotation PDFs ✓', 'success');
     } catch (e) {
@@ -7068,7 +7042,7 @@ function VouchersModal({ deal: initialDeal, onClose, onDealUpdated }) {
     setDeal((d) => ({ ...d, hotelVendors: nextHotels }));
     setSavingHotel(true);
     try {
-      const updated = await patchDeal(deal._id, { hotelVendors: nextHotels });
+      const updated = await patchDeal(deal, { hotelVendors: nextHotels });
       setDeal(updated);
       onDealUpdated && onDealUpdated(updated);
     } catch (e) {
@@ -7090,7 +7064,7 @@ function VouchersModal({ deal: initialDeal, onClose, onDealUpdated }) {
     try {
       // Strip transient ids only if the schema is strict — MongoDB with
       // strict:false stores them fine, so we keep them for stable React keys.
-      const updated = await patchDeal(deal._id, { cancellationRules: localRules, cancellationNotes: localNotes });
+      const updated = await patchDeal(deal, { cancellationRules: localRules, cancellationNotes: localNotes });
       setDeal(updated);
       onDealUpdated && onDealUpdated(updated);
       window.veToast && window.veToast('Cancellation policy saved ✓', 'success');
@@ -7316,7 +7290,7 @@ function ProposalBuilderModal({ deal: initialDeal, allLeads, onClose, onDealUpda
 
   const savePricingRows = async () => {
     if (!pricingDirty) return;
-    const updated = await patchDeal(deal._id, { occupancyPricingRows: localPricingRows });
+    const updated = await patchDeal(deal, { occupancyPricingRows: localPricingRows });
     setDeal(updated); onDealUpdated && onDealUpdated(updated); setPricingDirty(false);
   };
   useEffect(() => { if (!pricingDirty) setLocalPricingRows(deal.occupancyPricingRows || []); }, [deal.occupancyPricingRows, pricingDirty]);
@@ -7499,7 +7473,7 @@ No preamble, no markdown, just JSON.`,
       cancelMode: propCancelMode, cancelCustom: propCancelCustom,
       days: propDays,
     };
-    patchDeal(deal._id, { proposalDefaults: defaults }).then((updated) => {
+    patchDeal(deal, { proposalDefaults: defaults }).then((updated) => {
       onDealUpdated && onDealUpdated(updated);
     }).catch(() => {}); // silent — a save failure shouldn't block generating the PDF
     openProposalV2(deal, {
@@ -7518,7 +7492,7 @@ No preamble, no markdown, just JSON.`,
   const quoteDaysLeft = deal.quoteValidTill ? Math.max(0, Math.round((new Date(deal.quoteValidTill) - Date.now()) / 864e5)) : 7;
   const extendQuoteVT = async () => {
     const d = new Date((deal.quoteValidTill ? new Date(deal.quoteValidTill) : new Date()).getTime() + 7 * 864e5).toISOString().slice(0, 10);
-    const updated = await patchDeal(deal._id, { quoteValidTill: d });
+    const updated = await patchDeal(deal, { quoteValidTill: d });
     setDeal(updated); onDealUpdated && onDealUpdated(updated);
   };
 
@@ -7548,7 +7522,7 @@ No preamble, no markdown, just JSON.`,
         {deal.aiItineraryText && (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#fdf6e5', border: '1px solid #ecd9a0', borderRadius: 10, padding: '9px 12px', marginBottom: 12, fontSize: 11.5, fontWeight: 700 }}>
             <span style={{ color: '#8a6d1a' }}>⚠️ AI-generated itinerary is attached to this deal — review it carefully before sending, or remove it to use the Land Package itinerary instead.</span>
-            <button onClick={async () => { const updated = await patchDeal(deal._id, { aiItineraryText: '', aiItineraryVibe: '' }); setDeal(updated); onDealUpdated && onDealUpdated(updated); }} style={{ background: 'none', border: 'none', color: '#b91c1c', cursor: 'pointer', fontSize: 11, fontWeight: 700, textDecoration: 'underline', whiteSpace: 'nowrap', marginLeft: 10 }}>Remove</button>
+            <button onClick={async () => { const updated = await patchDeal(deal, { aiItineraryText: '', aiItineraryVibe: '' }); setDeal(updated); onDealUpdated && onDealUpdated(updated); }} style={{ background: 'none', border: 'none', color: '#b91c1c', cursor: 'pointer', fontSize: 11, fontWeight: 700, textDecoration: 'underline', whiteSpace: 'nowrap', marginLeft: 10 }}>Remove</button>
           </div>
         )}
 
@@ -8092,7 +8066,7 @@ function AddFlightModal({ deal, editing, onClose, onSaved }) {
 
       if (editing) {
         const updatedList = (deal.flightVendors || []).map((f) => f.id === editing.id ? { ...f, ...vendorFields } : f);
-        const updated = await patchDeal(deal._id, { flightVendors: updatedList });
+        const updated = await patchDeal(deal, { flightVendors: updatedList });
         window.veToast && window.veToast('Flight updated ✓', 'success');
         onSaved(updated);
         return;
@@ -8119,7 +8093,7 @@ function AddFlightModal({ deal, editing, onClose, onSaved }) {
         returnSectors: f.flightType === 'return' ? fillAirline(f.returnSectors) : [],
         payments: [],
       }));
-      const updated = await patchDeal(deal._id, {
+      const updated = await patchDeal(deal, {
         flightVendors: [...(deal.flightVendors || []), newVendor, ...extraVendors],
       });
       window.veToast && window.veToast(
@@ -8128,7 +8102,7 @@ function AddFlightModal({ deal, editing, onClose, onSaved }) {
       );
       onSaved(updated);
     } catch (e) {
-      setErr('Could not save — check connection and try again.');
+      setErr(saveErr());
       setSaving(false);
     }
   };
@@ -8388,17 +8362,17 @@ function AddTrainModal({ deal, editing, onClose, onSaved }) {
       };
       if (editing) {
         const updatedList = (deal.trainVendors || []).map((t) => t.id === editing.id ? { ...t, ...vendorFields } : t);
-        const updated = await patchDeal(deal._id, { trainVendors: updatedList });
+        const updated = await patchDeal(deal, { trainVendors: updatedList });
         window.veToast && window.veToast('Train updated ✓', 'success');
         onSaved(updated);
         return;
       }
       const newVendor = { id: 'tr_' + Date.now(), ...vendorFields, payments: [] };
-      const updated = await patchDeal(deal._id, { trainVendors: [...(deal.trainVendors || []), newVendor] });
+      const updated = await patchDeal(deal, { trainVendors: [...(deal.trainVendors || []), newVendor] });
       window.veToast && window.veToast('Train added ✓', 'success');
       onSaved(updated);
     } catch (e) {
-      setErr('Could not save — check connection and try again.');
+      setErr(saveErr());
       setSaving(false);
     }
   };
@@ -8592,7 +8566,7 @@ function AddHotelModal({ deal, editing, onClose, onSaved }) {
 
       if (editing) {
         const updatedList = (deal.hotelVendors || []).map((h) => h.id === editing.id ? { ...h, ...vendorFields } : h);
-        const updated = await patchDeal(deal._id, { hotelVendors: updatedList });
+        const updated = await patchDeal(deal, { hotelVendors: updatedList });
         window.veToast && window.veToast('Hotel updated ✓', 'success');
         onSaved(updated);
         return;
@@ -8610,7 +8584,7 @@ function AddHotelModal({ deal, editing, onClose, onSaved }) {
         roomCategory: h.roomCategory || '', checkIn: h.checkIn || '', checkOut: h.checkOut || '',
         confirmationNo: '', payments: [],
       }));
-      const updated = await patchDeal(deal._id, {
+      const updated = await patchDeal(deal, {
         hotelVendors: [...(deal.hotelVendors || []), newVendor, ...extraVendors],
       });
       window.veToast && window.veToast(
@@ -8619,7 +8593,7 @@ function AddHotelModal({ deal, editing, onClose, onSaved }) {
       );
       onSaved(updated);
     } catch (e) {
-      setErr('Could not save — check connection and try again.');
+      setErr(saveErr());
       setSaving(false);
     }
   };
@@ -8878,18 +8852,18 @@ function AddLandModal({ deal, editing, onClose, onSaved }) {
 
       if (editing) {
         const updatedList = (deal.landVendors || []).map((l) => l.id === editing.id ? { ...l, ...vendorFields } : l);
-        const updated = await patchDeal(deal._id, { landVendors: updatedList });
+        const updated = await patchDeal(deal, { landVendors: updatedList });
         window.veToast && window.veToast('Land package updated ✓', 'success');
         onSaved(updated);
         return;
       }
 
       const newVendor = { id: 'ld_' + Date.now(), ...vendorFields, payments: [] };
-      const updated = await patchDeal(deal._id, { landVendors: [...(deal.landVendors || []), newVendor] });
+      const updated = await patchDeal(deal, { landVendors: [...(deal.landVendors || []), newVendor] });
       window.veToast && window.veToast('Land package added ✓', 'success');
       onSaved(updated);
     } catch (e) {
-      setErr('Could not save — check connection and try again.');
+      setErr(saveErr());
       setSaving(false);
     }
   };
@@ -8994,16 +8968,16 @@ function AddCustomRowModal({ deal, editing, onClose, onSaved }) {
       };
       if (editing) {
         const rows = (deal.pricingRows || []).map((r) => r.id === editing.id ? { ...r, ...rowFields } : r);
-        const updated = await patchDeal(deal._id, { pricingRows: rows });
+        const updated = await patchDeal(deal, { pricingRows: rows });
         window.veToast && window.veToast('Custom row updated ✓', 'success');
         onSaved(updated); return;
       }
       const newRow = { id: 'pr_' + Date.now(), ...rowFields, payments: [] };
-      const updated = await patchDeal(deal._id, { pricingRows: [...(deal.pricingRows || []), newRow] });
+      const updated = await patchDeal(deal, { pricingRows: [...(deal.pricingRows || []), newRow] });
       window.veToast && window.veToast('Custom row added ✓', 'success');
       onSaved(updated);
     } catch (e) {
-      setErr('Could not save — check connection and try again.');
+      setErr(saveErr());
       setSaving(false);
     }
   };
@@ -9074,18 +9048,18 @@ function AddVisaModal({ deal, editing, onClose, onSaved }) {
 
       if (editing) {
         const updatedList = (deal.visaVendors || []).map((v) => v.id === editing.id ? { ...v, ...vendorFields } : v);
-        const updated = await patchDeal(deal._id, { visaVendors: updatedList });
+        const updated = await patchDeal(deal, { visaVendors: updatedList });
         window.veToast && window.veToast('Visa updated ✓', 'success');
         onSaved(updated);
         return;
       }
 
       const newVendor = { id: 'vs_' + Date.now(), ...vendorFields, payments: [] };
-      const updated = await patchDeal(deal._id, { visaVendors: [...(deal.visaVendors || []), newVendor] });
+      const updated = await patchDeal(deal, { visaVendors: [...(deal.visaVendors || []), newVendor] });
       window.veToast && window.veToast('Visa added ✓', 'success');
       onSaved(updated);
     } catch (e) {
-      setErr('Could not save — check connection and try again.');
+      setErr(saveErr());
       setSaving(false);
     }
   };
@@ -9155,7 +9129,7 @@ function AddPaymentModal({ deal, editing, onClose, onSaved }) {
         // array we're about to patch.
         const idx = (deal.clientPayments || []).indexOf(editing);
         const next = (deal.clientPayments || []).map((p, i) => i === idx ? pmt : p);
-        updated = await patchDeal(deal._id, { clientPayments: next });
+        updated = await patchDeal(deal, { clientPayments: next });
         window.veToast && window.veToast('Payment updated ✓', 'success');
       } else {
         // Auto-convert Query → Booking on first payment recorded. Payment =
@@ -9190,12 +9164,12 @@ function AddPaymentModal({ deal, editing, onClose, onSaved }) {
           ];
           autoBookedMsg = ' · moved to Booked';
         }
-        updated = await patchDeal(deal._id, patch);
+        updated = await patchDeal(deal, patch);
         window.veToast && window.veToast('Payment recorded ✓' + autoBookedMsg, 'success');
       }
       onSaved(updated);
     } catch (e) {
-      setErr('Could not save — check connection and try again.');
+      setErr(saveErr());
       setSaving(false);
     }
   };
@@ -9316,11 +9290,11 @@ function AddCruiseModal({ deal, editing, onClose, onSaved }) {
       };
       if (editing) {
         const updatedList = (deal.cruiseVendors || []).map((c) => c.id === editing.id ? { ...c, ...vendorFields } : c);
-        const updated = await patchDeal(deal._id, { cruiseVendors: updatedList });
+        const updated = await patchDeal(deal, { cruiseVendors: updatedList });
         window.veToast && window.veToast('Cruise updated ✓', 'success'); onSaved(updated); return;
       }
       const newVendor = { id: 'cr_' + Date.now(), ...vendorFields, payments: [] };
-      const updated = await patchDeal(deal._id, { cruiseVendors: [...(deal.cruiseVendors || []), newVendor] });
+      const updated = await patchDeal(deal, { cruiseVendors: [...(deal.cruiseVendors || []), newVendor] });
       window.veToast && window.veToast('Cruise added ✓', 'success'); onSaved(updated);
     } catch (e) { setErr('Could not save — check connection.'); setSaving(false); }
   };
@@ -9540,10 +9514,10 @@ function AddCabModal({ deal, editing, onClose, onSaved }) {
       const list = editing
         ? (deal.cabVendors || []).map((c) => (c.id === editing.id ? { ...c, ...fields } : c))
         : [...(deal.cabVendors || []), { id: 'cab_' + Date.now(), ...fields, payments: [] }];
-      const updated = await patchDeal(deal._id, { cabVendors: list });
+      const updated = await patchDeal(deal, { cabVendors: list });
       window.veToast && window.veToast(editing ? 'Cab updated ✓' : 'Cab added ✓', 'success');
       onSaved(updated);
-    } catch (e) { setErr('Could not save — check connection and try again.'); setSaving(false); }
+    } catch (e) { setErr(saveErr()); setSaving(false); }
   };
 
   const field = (k, label, props) => (
@@ -9662,11 +9636,11 @@ function AddInsuranceModal({ deal, editing, onClose, onSaved }) {
       };
       if (editing) {
         const updatedList = (deal.insuranceVendors || []).map((i) => i.id === editing.id ? { ...i, ...vendorFields } : i);
-        const updated = await patchDeal(deal._id, { insuranceVendors: updatedList });
+        const updated = await patchDeal(deal, { insuranceVendors: updatedList });
         window.veToast && window.veToast('Insurance updated ✓', 'success'); onSaved(updated); return;
       }
       const newVendor = { id: 'ins_' + Date.now(), ...vendorFields, payments: [] };
-      const updated = await patchDeal(deal._id, { insuranceVendors: [...(deal.insuranceVendors || []), newVendor] });
+      const updated = await patchDeal(deal, { insuranceVendors: [...(deal.insuranceVendors || []), newVendor] });
       window.veToast && window.veToast('Insurance added ✓', 'success'); onSaved(updated);
     } catch (e) { setErr('Could not save — check connection.'); setSaving(false); }
   };
@@ -9781,7 +9755,7 @@ function AddVendorPaymentModal({ deal, arrayKey, vendorId, vendorLabel, onClose,
           v.id === vendorId ? { ...v, payments: [...(v.payments || []), newPayment] } : v
         );
       }
-      const updated = await patchDeal(deal._id, {
+      const updated = await patchDeal(deal, {
         [arrayKey]: updatedList,
         auditLog: [...(deal.auditLog || []), logEntryStatic(editing
           ? `Edited payment to ${vendorLabel}: ₹${Number(form.amount).toLocaleString('en-IN')}`
@@ -9790,7 +9764,7 @@ function AddVendorPaymentModal({ deal, arrayKey, vendorId, vendorLabel, onClose,
       window.veToast && window.veToast(editing ? 'Payment updated ✓' : 'Vendor payment recorded ✓', 'success');
       onSaved(updated);
     } catch (e) {
-      setErr('Could not save — check connection and try again.');
+      setErr(saveErr());
       setSaving(false);
     }
   };
@@ -9927,11 +9901,11 @@ function DealCancellationModal({ deal, onClose, onSaved }) {
           },
         ];
       }
-      const updated = await patchDeal(deal._id, patch);
+      const updated = await patchDeal(deal, patch);
       window.veToast && window.veToast(isCancelling ? 'Deal cancelled ✓' : 'Cancellation details updated ✓', 'success');
       onSaved(updated);
     } catch (e) {
-      setErr('Could not save — check connection and try again.');
+      setErr(saveErr());
       setSaving(false);
     }
   };
@@ -10107,15 +10081,15 @@ function AddRefundModal({ deal, onClose, onSaved, editing }) {
         const updatedRefunds = (deal.refunds || []).map((r) =>
           r === editing || (r.id && r.id === editing.id) ? { ...r, ...refundFields } : r
         );
-        updated = await patchDeal(deal._id, { refunds: updatedRefunds });
+        updated = await patchDeal(deal, { refunds: updatedRefunds });
         window.veToast && window.veToast('Refund updated ✓', 'success');
       } else {
-        updated = await patchDeal(deal._id, { refunds: [...(deal.refunds || []), refundFields] });
+        updated = await patchDeal(deal, { refunds: [...(deal.refunds || []), refundFields] });
         window.veToast && window.veToast('Refund recorded ✓', 'success');
       }
       onSaved(updated);
     } catch (e) {
-      setErr('Could not save — check connection and try again.');
+      setErr(saveErr());
       setSaving(false);
     }
   };
@@ -10265,14 +10239,14 @@ function AddCancellationModal({ deal, onClose, onSaved }) {
         status: 'Refund Approved',
         lines: finalLines,
       };
-      const updated = await patchDeal(deal._id, {
+      const updated = await patchDeal(deal, {
         cancellations: [...(deal.cancellations || []), newCancellation],
         auditLog: [...(deal.auditLog || []), { title: `Cancellation recorded — ${reason}`, at: new Date().toISOString(), by: 'You' }],
       });
       window.veToast && window.veToast('Cancellation recorded ✓', 'success');
       onSaved(updated);
     } catch (e) {
-      setErr('Could not save — check connection and try again.');
+      setErr(saveErr());
       setSaving(false);
     }
   };
@@ -10459,11 +10433,11 @@ function ScanTicketModal({ deal, onClose, onSaved }) {
     setSaving(true);
     setErr('');
     try {
-      const updated = await patchDeal(deal._id, { eTicket: preview });
+      const updated = await patchDeal(deal, { eTicket: preview });
       window.veToast && window.veToast('E-Ticket saved ✓', 'success');
       onSaved(updated);
     } catch (e) {
-      setErr('Could not save — check connection and try again.');
+      setErr(saveErr());
       setSaving(false);
     }
   };
@@ -10531,7 +10505,7 @@ function AddTravellerModal({ deal, editing, onClose, onSaved }) {
     try {
       if (editing) {
         const updatedList = (deal.travellers || []).map((t) => t.id === editing.id ? { ...t, ...form } : t);
-        const updated = await patchDeal(deal._id, {
+        const updated = await patchDeal(deal, {
           travellers: updatedList,
           auditLog: [...(deal.auditLog || []), logEntryStatic(`Traveller updated: ${form.firstName} ${form.lastName}`)],
         });
@@ -10540,14 +10514,14 @@ function AddTravellerModal({ deal, editing, onClose, onSaved }) {
         return;
       }
       const newTraveller = { id: 'tv_' + Date.now(), isLead: false, ...form };
-      const updated = await patchDeal(deal._id, {
+      const updated = await patchDeal(deal, {
         travellers: [...(deal.travellers || []), newTraveller],
         auditLog: [...(deal.auditLog || []), logEntryStatic(`Traveller added: ${form.firstName} ${form.lastName}`)],
       });
       window.veToast && window.veToast('Traveller added ✓', 'success');
       onSaved(updated);
     } catch (e) {
-      setErr('Could not save — check connection and try again.');
+      setErr(saveErr());
       setSaving(false);
     }
   };
@@ -10823,11 +10797,11 @@ function ScanTravellerModal({ deal, onClose, onSaved }) {
         passportIssue: t.passportIssue || '', passportExpiry: t.passportExpiry || '',
         nationality: t.nationality || 'Indian',
       }));
-      const updated = await patchDeal(deal._id, { travellers: [...(deal.travellers || []), ...newTravellers] });
+      const updated = await patchDeal(deal, { travellers: [...(deal.travellers || []), ...newTravellers] });
       window.veToast && window.veToast(`${newTravellers.length} traveller${newTravellers.length !== 1 ? 's' : ''} added ✓`, 'success');
       onSaved(updated);
     } catch (e) {
-      setErr('Could not save — check connection and try again.');
+      setErr(saveErr());
       setSaving(false);
     }
   };
@@ -10881,7 +10855,7 @@ function OpsChecklistPanel({ deal, onDealUpdated }) {
         if (i.custom) { base.label = i.label; base.category = i.category; base.custom = true; }
         return base;
       });
-      const updated = await patchDeal(deal._id, { opsChecklist: persist });
+      const updated = await patchDeal(deal, { opsChecklist: persist });
       onDealUpdated && onDealUpdated(updated);
     } catch (e) {
       window.veToast && window.veToast('Could not save checklist', 'error');
@@ -11159,7 +11133,7 @@ function CommunicationsPanel({ deal, onDealUpdated }) {
       screenshot: form.screenshot || '',
     };
     try {
-      const updated = await patchDeal(deal._id, { communications: [...comms, newEntry] });
+      const updated = await patchDeal(deal, { communications: [...comms, newEntry] });
       onDealUpdated && onDealUpdated(updated);
       setForm({ channel: form.channel, direction: 'out', body: '', screenshot: '' });
       setShowForm(false);
@@ -11173,7 +11147,7 @@ function CommunicationsPanel({ deal, onDealUpdated }) {
 
   const remove = async (id) => {
     if (!window.confirm('Delete this communication log?')) return;
-    const updated = await patchDeal(deal._id, { communications: comms.filter((c) => c.id !== id) });
+    const updated = await patchDeal(deal, { communications: comms.filter((c) => c.id !== id) });
     onDealUpdated && onDealUpdated(updated);
   };
 
@@ -11319,7 +11293,7 @@ function TeamCollabPanel({ deal, onDealUpdated }) {
     setBusy(true);
     const entry = { id: 'note_' + Date.now(), at: new Date().toISOString(), by: currentUser, body: noteText.trim() };
     try {
-      const updated = await patchDeal(deal._id, { internalNotes: [...notes, entry] });
+      const updated = await patchDeal(deal, { internalNotes: [...notes, entry] });
       onDealUpdated && onDealUpdated(updated);
       setNoteText('');
       window.veToast && window.veToast('Note added ✓', 'success');
@@ -11331,7 +11305,7 @@ function TeamCollabPanel({ deal, onDealUpdated }) {
   };
   const removeNote = async (id) => {
     if (!window.confirm('Delete this note?')) return;
-    const updated = await patchDeal(deal._id, { internalNotes: notes.filter((n) => n.id !== id) });
+    const updated = await patchDeal(deal, { internalNotes: notes.filter((n) => n.id !== id) });
     onDealUpdated && onDealUpdated(updated);
   };
 
@@ -11344,7 +11318,7 @@ function TeamCollabPanel({ deal, onDealUpdated }) {
       createdAt: new Date().toISOString(), createdBy: currentUser,
     };
     try {
-      const updated = await patchDeal(deal._id, { tasks: [...tasks, entry] });
+      const updated = await patchDeal(deal, { tasks: [...tasks, entry] });
       onDealUpdated && onDealUpdated(updated);
       setTaskForm({ title: '', assignee: '', dueDate: '' });
       window.veToast && window.veToast('Task added ✓', 'success');
@@ -11360,12 +11334,12 @@ function TeamCollabPanel({ deal, onDealUpdated }) {
       const nowDone = !t.done;
       return { ...t, done: nowDone, doneAt: nowDone ? new Date().toISOString() : '', doneBy: nowDone ? currentUser : '' };
     });
-    const r = await patchDeal(deal._id, { tasks: updated });
+    const r = await patchDeal(deal, { tasks: updated });
     onDealUpdated && onDealUpdated(r);
   };
   const removeTask = async (id) => {
     if (!window.confirm('Delete this task?')) return;
-    const r = await patchDeal(deal._id, { tasks: tasks.filter((t) => t.id !== id) });
+    const r = await patchDeal(deal, { tasks: tasks.filter((t) => t.id !== id) });
     onDealUpdated && onDealUpdated(r);
   };
 
@@ -11511,7 +11485,7 @@ function VendorPaymentHistory({ vendor, arrayKey, deal, onDealUpdated }) {
     const nextVendors = (deal[arrayKey] || []).map((v) => v.id === vendor.id
       ? { ...v, payments: (v.payments || []).filter((p) => p.id !== pmtId) }
       : v);
-    const updated = await patchDeal(deal._id, { [arrayKey]: nextVendors });
+    const updated = await patchDeal(deal, { [arrayKey]: nextVendors });
     onDealUpdated && onDealUpdated(updated);
     window.veToast && window.veToast('Payment entry removed', 'success');
   };
@@ -11619,10 +11593,22 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
     const bootQuotes = Array.isArray(initialDeal.quotes) && initialDeal.quotes.length > 0
       ? initialDeal.quotes
       : bootstrapQuotes(initialDeal);
-    const safeIdx = Math.min(activeQuoteIdx, Math.max(0, bootQuotes.length - 1));
+    const byId = initialDeal.activeQuoteId ? bootQuotes.findIndex((q) => q.id === initialDeal.activeQuoteId) : -1;
+    const safeIdx = byId >= 0 ? byId : Math.min(activeQuoteIdx, Math.max(0, bootQuotes.length - 1));
     if (safeIdx !== activeQuoteIdx) setActiveQuoteIdx(safeIdx);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialDeal]);
+
+  // Someone else changed the same thing we tried to save: show their version.
+  useEffect(() => {
+    const onLatest = (e) => {
+      if (!e.detail || e.detail._id !== deal._id) return;
+      setDeal(e.detail);
+      onDealUpdated && onDealUpdated(e.detail);
+    };
+    window.addEventListener('ve-deal-latest', onLatest);
+    return () => window.removeEventListener('ve-deal-latest', onLatest);
+  });
 
   // ─── Multi-destination quote handlers ────────────────────────
   // All destination-specific edits (hotels, flights, vendors, tiers,
@@ -11646,6 +11632,12 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
     return nextQuotes;
   }
 
+  function showQuote(saved, id) {
+    const i = Math.max(0, saved.quotes.findIndex((q) => q.id === id));
+    setDeal(liftQuoteToDeal({ ...saved }, saved.quotes[i]));
+    setActiveQuoteIdx(i);
+  }
+
   async function switchQuote(newIdx) {
     if (newIdx === activeQuoteIdx || switchingQuote) return;
     if (newIdx < 0 || newIdx >= quotes.length) return;
@@ -11655,9 +11647,8 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
       const target = snappedQuotes[newIdx];
       const nextTopLevel = { ...quoteTopLevel(target), activeQuoteId: target.id };
       const payload = { quotes: snappedQuotes, ...nextTopLevel };
-      const saved = await patchDeal(deal._id, payload);
-      setDeal(liftQuoteToDeal({ ...saved }, saved.quotes[newIdx]));
-      setActiveQuoteIdx(newIdx);
+      const saved = await patchDeal(deal, payload);
+      showQuote(saved, nextTopLevel.activeQuoteId);
       onDealUpdated && onDealUpdated(saved);
     } catch (e) {
       window.veToast && window.veToast('Quote switch failed: ' + (e.message || e), 'error');
@@ -11680,9 +11671,8 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
       const newIdx = nextQuotes.length - 1;
       const nextTopLevel = { ...quoteTopLevel(newQuote), activeQuoteId: newQuote.id };
       const payload = { quotes: nextQuotes, ...nextTopLevel };
-      const saved = await patchDeal(deal._id, payload);
-      setDeal(liftQuoteToDeal({ ...saved }, saved.quotes[newIdx]));
-      setActiveQuoteIdx(newIdx);
+      const saved = await patchDeal(deal, payload);
+      showQuote(saved, nextTopLevel.activeQuoteId);
       onDealUpdated && onDealUpdated(saved);
       window.veToast && window.veToast(`"${label}" quote added — fill in hotels, flights, pricing`, 'success');
     } catch (e) {
@@ -11709,9 +11699,8 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
       const target = nextQuotes[newActiveIdx];
       const nextTopLevel = { ...quoteTopLevel(target), activeQuoteId: target.id };
       const payload = { quotes: nextQuotes, ...nextTopLevel };
-      const saved = await patchDeal(deal._id, payload);
-      setDeal(liftQuoteToDeal({ ...saved }, saved.quotes[newActiveIdx]));
-      setActiveQuoteIdx(newActiveIdx);
+      const saved = await patchDeal(deal, payload);
+      showQuote(saved, nextTopLevel.activeQuoteId);
       onDealUpdated && onDealUpdated(saved);
     } catch (e) {
       window.veToast && window.veToast('Delete failed: ' + (e.message || e), 'error');
@@ -11728,8 +11717,8 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
     try {
       const snappedQuotes = await syncActiveQuoteSnapshot();
       const nextQuotes = snappedQuotes.map((q, i) => i === renameQuoteIdx ? { ...q, label } : q);
-      const saved = await patchDeal(deal._id, { quotes: nextQuotes });
-      setDeal((prev) => ({ ...prev, quotes: saved.quotes || nextQuotes }));
+      const saved = await patchDeal(deal, { quotes: nextQuotes });
+      setDeal(saved);
       onDealUpdated && onDealUpdated(saved);
     } catch (e) {
       window.veToast && window.veToast('Rename failed: ' + (e.message || e), 'error');
@@ -11829,7 +11818,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
     onDealUpdated && onDealUpdated(updated);
 
     if (label) {
-      patchDeal(updated._id, { auditLog: [...(updated.auditLog || []), logEntry(label)] })
+      patchDeal(updated, { auditLog: [...(updated.auditLog || []), logEntry(label)] })
         .then((withLog) => { setDeal(withLog); onDealUpdated && onDealUpdated(withLog); })
         .catch(() => { /* logging is best-effort — the actual save above already succeeded */ });
     }
@@ -11875,7 +11864,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
       const willBeBooked = /booked|completed/i.test(String(clientForm.stage || ''));
       const hasBookedLog = (deal.auditLog || []).some((l) => /booked|booking/i.test(l.title || ''));
       if (willBeBooked && (!wasBooked || !hasBookedLog)) auditEntries.push(logEntry(`Stage → Booked`));
-      const updated = await patchDeal(deal._id, {
+      const updated = await patchDeal(deal, {
         ...clientForm,
         auditLog: [...(deal.auditLog || []), ...auditEntries],
       });
@@ -11884,7 +11873,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
       setDeal(updated);
       onDealUpdated && onDealUpdated(updated);
     } catch (e) {
-      window.veToast && window.veToast('Could not save — try again', 'warning');
+      window.veToast && window.veToast(_lastSaveError || 'Could not save — try again', 'warning');
     } finally {
       setSavingClient(false);
     }
@@ -11903,7 +11892,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
     try {
       const dataUrl = await fileToDataURI(file);
       const newAttachment = { id: 'att_' + Date.now(), name: file.name, dataUrl, addedAt: new Date().toISOString() };
-      const updated = await patchDeal(deal._id, {
+      const updated = await patchDeal(deal, {
         attachments: [...(deal.attachments || []), newAttachment],
         auditLog: [...(deal.auditLog || []), logEntry(`Document uploaded: ${file.name}`)],
       });
@@ -11923,7 +11912,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
     setBusy(true);
     try {
       const filtered = (deal.attachments || []).filter((a) => a.id !== attId);
-      const updated = await patchDeal(deal._id, {
+      const updated = await patchDeal(deal, {
         attachments: filtered,
         auditLog: [...(deal.auditLog || []), logEntry('Document removed')],
       });
@@ -12019,7 +12008,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
     try {
       const idx = (deal.clientPayments || []).indexOf(payment);
       const filtered = (deal.clientPayments || []).filter((_, i) => i !== idx);
-      const updated = await patchDeal(deal._id, {
+      const updated = await patchDeal(deal, {
         clientPayments: filtered,
         auditLog: [...(deal.auditLog || []), logEntry('Payment record deleted')],
       });
@@ -12039,7 +12028,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
     try {
       const idx = (deal.refunds || []).indexOf(refund);
       const filtered = (deal.refunds || []).filter((_, i) => i !== idx);
-      const updated = await patchDeal(deal._id, {
+      const updated = await patchDeal(deal, {
         refunds: filtered,
         auditLog: [...(deal.auditLog || []), logEntry('Refund record deleted')],
       });
@@ -12058,7 +12047,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
     setBusy(true);
     try {
       const filtered = (deal.cancellations || []).filter((c) => c.id !== cancellation.id);
-      const updated = await patchDeal(deal._id, {
+      const updated = await patchDeal(deal, {
         cancellations: filtered,
         auditLog: [...(deal.auditLog || []), logEntry('Cancellation record deleted')],
       });
@@ -12086,7 +12075,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
   const patchTiers = async (nextTiers, nextUseTiers, activityLabel) => {
     setSavingTiers(true);
     try {
-      const updated = await patchDeal(deal._id, {
+      const updated = await patchDeal(deal, {
         tiers: nextTiers,
         useTiers: nextUseTiers,
         auditLog: activityLabel ? [...(deal.auditLog || []), logEntry(activityLabel)] : (deal.auditLog || []),
@@ -12142,7 +12131,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
     if (confirmMsg && !window.confirm(confirmMsg)) return;
     setBusy(true);
     try {
-      const updated = await patchDeal(deal._id, {
+      const updated = await patchDeal(deal, {
         stage: newStage,
         status: newStage,
         auditLog: [...(deal.auditLog || []), logEntry(`Deal marked ${newStage}`)],
@@ -12161,7 +12150,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
     setBusy(true);
     try {
       const filtered = (deal[arrayKey] || []).filter((v) => v.id !== vendorId);
-      const updated = await patchDeal(deal._id, {
+      const updated = await patchDeal(deal, {
         [arrayKey]: filtered,
         auditLog: [...(deal.auditLog || []), logEntry(`${label[0].toUpperCase()}${label.slice(1)} removed`)],
       });
@@ -12196,7 +12185,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
       const eid = deal.enquiryId || ('enq_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7));
       // Backfill enquiryId onto the current deal if it wasn't set yet
       if (!deal.enquiryId) {
-        const updated = await patchDeal(deal._id, { enquiryId: eid });
+        const updated = await patchDeal(deal, { enquiryId: eid });
         setDeal(updated); onDealUpdated && onDealUpdated(updated);
       }
       // Create a sibling deal — clone client identity + pax, blank destination/pricing
@@ -12756,7 +12745,7 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
       {addDest && <AddDestinationModal deal={deal} onClose={() => setAddDest(null)} onAdd={async (fields) => { await (addDest === 'quote' ? addQuote(fields) : addDestination(fields)); setAddDest(null); }} />}
 
       <JDPanel key={(quotes[activeQuoteIdx] || {}).id} deal={deal} valueOf={jdValue} sell={sell} onSave={async (jd, msg) => {
-        const updated = await patchDeal(deal._id, { ...jdPatch(deal, jd), auditLog: [...(deal.auditLog || []), logEntry(msg)] });
+        const updated = await patchDeal(deal, { ...jdPatch(deal, jd), auditLog: [...(deal.auditLog || []), logEntry(msg)] });
         setDeal(updated);
         onDealUpdated && onDealUpdated(updated);
         window.veToast && window.veToast('Joining Direct saved ✓', 'success');
@@ -13486,7 +13475,7 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
                       {(deal.travellers || []).length > 0 && (
                         <RoomAssignmentBlock hotel={h} deal={deal} onUpdate={async (updatedHotel) => {
                           const list = (deal.hotelVendors || []).map((hh) => hh.id === updatedHotel.id ? updatedHotel : hh);
-                          const updated = await patchDeal(deal._id, { hotelVendors: list });
+                          const updated = await patchDeal(deal, { hotelVendors: list });
                           setDeal(updated); onDealUpdated && onDealUpdated(updated);
                         }} />
                       )}
@@ -14211,7 +14200,7 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
                       onClick={async () => {
                         if (!window.confirm('Delete this custom service?')) return;
                         const rows = (deal.pricingRows || []).filter((r) => r.id !== pr.id);
-                        const updated = await patchDeal(deal._id, { pricingRows: rows });
+                        const updated = await patchDeal(deal, { pricingRows: rows });
                         setDeal(updated); onDealUpdated && onDealUpdated(updated);
                       }}
                       title="Remove" disabled={busy}
@@ -14284,7 +14273,7 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
                 const text = window.prompt('Write a note (shown in the activity log):');
                 if (!text || !text.trim()) return;
                 const noteEntry = { title: `📝 ${text.trim()}`, at: new Date().toISOString(), by: 'You', kind: 'note' };
-                const updated = await patchDeal(deal._id, { auditLog: [...(deal.auditLog || []), noteEntry] });
+                const updated = await patchDeal(deal, { auditLog: [...(deal.auditLog || []), noteEntry] });
                 setDeal(updated); onDealUpdated && onDealUpdated(updated);
                 window.veToast && window.veToast('Note added ✓', 'success');
               }} title="Add a note to the activity log"
@@ -14314,7 +14303,7 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
                   const idx = (deal.auditLog || []).indexOf(a);
                   if (idx < 0) return;
                   const next = (deal.auditLog || []).filter((_, j) => j !== idx);
-                  const updated = await patchDeal(deal._id, { auditLog: next });
+                  const updated = await patchDeal(deal, { auditLog: next });
                   setDeal(updated); onDealUpdated && onDealUpdated(updated);
                 };
                 return (
@@ -14530,18 +14519,10 @@ function ProposalsV2({ leads, onDealClick }) {
 /* ─── Vendor contact notes — new in V2, doesn't exist in V1.
    V1 has no supplier master-data table at all; this is a genuinely
    new, lightweight addition (phone/email/notes per vendor name),
-   stored the same way Accounts is — localStorage, this device only.
-   Not synced with V1 since V1 has nothing to sync with. ─────────── */
-const VENDOR_NOTES_KEY = 'voyage_v2_vendor_notes';
-const loadVendorNotes = () => {
-  try { return JSON.parse(localStorage.getItem(VENDOR_NOTES_KEY) || '{}'); } catch { return {}; }
-};
-const saveVendorNotes = (n) => {
-  try { localStorage.setItem(VENDOR_NOTES_KEY, JSON.stringify(n)); } catch { /* ignore */ }
-};
+   stored on the server the same way as Accounts (see books.js). ─────────── */
 
 function VendorsV2({ leads }) {
-  const [notes, setNotes] = useState(loadVendorNotes);
+  const notes = useBook(vendorNotesBook).data;
   const [editingVendor, setEditingVendorNote] = useState(null);
   const [noteForm, setNoteForm] = useState({ phone: '', email: '', notes: '' });
 
@@ -14550,22 +14531,29 @@ function VendorsV2({ leads }) {
     const categories = [
       ['flightVendors', 'Flight'], ['hotelVendors', 'Hotel'], ['trainVendors', 'Train'],
       ['landVendors', 'Land'], ['visaVendors', 'Visa'],
-      ['cruiseVendors', 'Cruise'], ['insuranceVendors', 'Insurance'], ['cabVendors', 'Cab'],
+      ['cruiseVendors', 'Cruise'], ['insuranceVendors', 'Insurance'], ['cabVendors', 'Cab'], ['pricingRows', 'Custom'],
     ];
     leads.forEach((l) => {
+      // Only a booked deal creates a cost or a due. Quoted and cancelled deals
+      // just show what was actually paid to the vendor.
+      const booked = isBookedStage(l);
       categories.forEach(([key, label]) => {
-        (l[key] || []).forEach((v) => {
+        (l[key] || []).map((v) => (key === 'pricingRows' ? { ...normalizePricingRow(v), name: v.vendorName || v.label } : v)).forEach((v) => {
           const name = (v.name || v.hotelName || 'Unnamed').trim();
           const mapKey = label + '|' + name;
-          if (!map.has(mapKey)) map.set(mapKey, { name, category: label, cost: 0, paid: 0, bookings: 0 });
+          if (!map.has(mapKey)) map.set(mapKey, { name, category: label, cost: 0, paid: 0, due: 0, bookings: 0, quoted: 0 });
           const entry = map.get(mapKey);
-          entry.cost += toINR(v.costPrice, v.currency, v.exchangeRate);
-          entry.paid += sumBy(v.payments, 'amount');
+          const paid = sumBy(v.payments, 'amount');
+          entry.paid += paid;
+          if (!booked) { if (!isCancelledStage(l)) entry.quoted += 1; return; }
+          const cost = vendorCostINR(v, l);
+          entry.cost += cost;
+          entry.due += Math.max(0, cost - paid);
           entry.bookings += 1;
         });
       });
     });
-    return Array.from(map.values()).map((v) => ({ ...v, due: Math.max(0, v.cost - v.paid) })).sort((a, b) => b.due - a.due);
+    return Array.from(map.values()).sort((a, b) => b.due - a.due || b.cost - a.cost);
   }, [leads]);
 
   const totalDue = vendors.reduce((s, v) => s + v.due, 0);
@@ -14577,9 +14565,7 @@ function VendorsV2({ leads }) {
   };
 
   const saveNote = () => {
-    const next = { ...notes, [editingVendor]: noteForm };
-    setNotes(next);
-    saveVendorNotes(next);
+    vendorNotesBook.set((all) => ({ ...all, [editingVendor]: noteForm }));
     setEditingVendorNote(null);
     window.veToast && window.veToast('Vendor contact saved ✓', 'success');
   };
@@ -14607,7 +14593,7 @@ function VendorsV2({ leads }) {
         <div className="v2-lead-kpi warm">
           <div className="v2-lead-kpi-label">Still Owed</div>
           <div className="v2-lead-kpi-value" style={{ fontSize: 22 }}>{fmtINR(totalDue)}</div>
-          <div className="v2-lead-kpi-sub">Pending to suppliers</div>
+          <div className="v2-lead-kpi-sub">Booked deals only</div>
         </div>
       </div>
 
@@ -14638,7 +14624,7 @@ function VendorsV2({ leads }) {
                   <tr key={i}>
                     <td style={{ fontWeight: 600, color: '#0d1b3e' }}>{v.name}</td>
                     <td><span className="v2-detail-tag" style={{ background: '#f4f6fb', color: '#33446b' }}>{v.category}</span></td>
-                    <td style={{ textAlign: 'center' }}>{v.bookings}</td>
+                    <td style={{ textAlign: 'center' }}>{v.bookings}{v.quoted > 0 && <div style={{ fontSize: 10.5, color: "#94a3b8" }}>{v.quoted} quoted</div>}</td>
                     <td style={{ textAlign: 'right' }}>{fmtINR(v.cost)}</td>
                     <td style={{ textAlign: 'right', color: '#059669' }}>{fmtINR(v.paid)}</td>
                     <td style={{ textAlign: 'right', fontWeight: 700, color: v.due > 0 ? '#dc2626' : '#9aa7c4' }}>{v.due > 0 ? fmtINR(v.due) : 'Settled'}</td>
@@ -14924,32 +14910,47 @@ function TasksV2({ tasks, leads, refetch }) {
 }
 
 /* ─── ACCOUNTS — reads/writes the SAME localStorage V1 uses
-   (key: travelcrm_accounts). Not MongoDB-backed in V1 either, so
+   (key: travelcrm_accounts). Kept on the server (see books.js), so
    this is a genuine shared data source, not a simplified copy —
    editing a cash location here shows up in V1 immediately and
    vice versa, same browser/device. ───────────────────────────── */
 
-const ACCOUNTS_KEY = 'travelcrm_accounts';
-const defaultAccountsV2 = () => ({
-  bankBalance: '',
-  cashLocations: [],
-  ledger: [],
-  recurring: [], // {id, name, amount, kind, dayOfMonth, lastMaterialized: 'YYYY-MM'}
-  frozenMonths: {}, // {"2026-07": {unlocked:true, unlockedAt, unlockedBy}} — same shape as V1
-  commitments: [], // {id, date, note, amount, status:'open'|'done', resolvedAt}
-});
-const loadAccountsV2 = () => {
-  try {
-    const v = localStorage.getItem(ACCOUNTS_KEY);
-    return v ? { ...defaultAccountsV2(), ...JSON.parse(v) } : defaultAccountsV2();
-  } catch { return defaultAccountsV2(); }
-};
-const saveAccountsV2 = (a) => {
-  try { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(a)); } catch { /* ignore */ }
-};
+function AccountsSyncBar({ sync }) {
+  const [busy, setBusy] = useState(false);
+  const choose = async (how) => {
+    setBusy(true);
+    try { await accountsBook.choose(how); window.veToast && window.veToast('Accounts saved on the server ✓', 'success'); }
+    catch (e) { window.veToast && window.veToast(e.message + '. Nothing was changed.', 'warning'); }
+    setBusy(false);
+  };
+  if (sync.status === 'choose' && sync.server) {
+    const sum = (a) => `Bank ₹${Math.round(Number(a.bankBalance) || 0).toLocaleString('en-IN')} · ${(a.cashLocations || []).length} cash locations · ${(a.ledger || []).length} ledger entries · ${(a.recurring || []).length} monthly items`;
+    const btn = { border: '1px solid #0d1b3e', borderRadius: 8, padding: '8px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer', background: '#fff', color: '#0d1b3e' };
+    return (
+      <div role="alert" style={{ background: '#fef9e6', border: '1px solid #fbbf24', borderRadius: 12, padding: 16, marginBottom: 18, fontSize: 13, color: '#5c430a', lineHeight: 1.6 }}>
+        <b>This device has different accounts data from the server.</b>
+        <div>Server: {sum(sync.server.data)}</div>
+        <div>This device: {sum(sync.data)}</div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0 6px' }}>
+          <button disabled={busy} style={{ ...btn, background: '#0d1b3e', color: '#fff' }} onClick={() => choose('both')}>Combine both</button>
+          <button disabled={busy} style={btn} onClick={() => choose('server')}>Use the server data</button>
+          <button disabled={busy} style={btn} onClick={() => choose('device')}>Use this device's data</button>
+        </div>
+        <div style={{ fontSize: 11.5 }}>Combine keeps the entries from both and the server's bank balance. If the same expense was typed on both devices, delete one after combining. Whatever you do not use stays saved in the server history.</div>
+      </div>
+    );
+  }
+  const text = {
+    saved: `✓ Saved on the server${sync.savedAt ? ' · ' + sync.savedAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : ''}`,
+    saving: 'Saving to the server…', local: 'Connecting to the server…',
+    offline: 'Server not reachable. Your changes are safe on this device and will upload when it is back.',
+  }[sync.status];
+  return <div role="status" style={{ fontSize: 12, fontWeight: 600, marginBottom: 14, color: sync.status === 'offline' ? '#b45309' : '#15803d' }}>{text}</div>;
+}
 
 function AccountsV2({ leads, onDealClick }) {
-  const [accounts, setAccounts] = useState(loadAccountsV2);
+  const sync = useBook(accountsBook, true);
+  const accounts = sync.data;
   const [acctAiInput, setAcctAiInput] = useState('');
   const [acctAiBusy, setAcctAiBusy] = useState(false);
   const [acctAiProposal, setAcctAiProposal] = useState(null);
@@ -14958,13 +14959,7 @@ function AccountsV2({ leads, onDealClick }) {
   const [unlockPw, setUnlockPw] = useState('');
   const [unlockBusy, setUnlockBusy] = useState(false);
 
-  const persist = (updater) => {
-    setAccounts((prev) => {
-      const next = typeof updater === 'function' ? updater(prev) : updater;
-      saveAccountsV2(next);
-      return next;
-    });
-  };
+  const persist = accountsBook.set;
 
   const inr = (x) => '₹' + Math.round(Number(x) || 0).toLocaleString('en-IN');
   const uid2 = () => 'ac_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
@@ -15140,6 +15135,7 @@ Context: today=${today}, cashLocations=${JSON.stringify((accounts.cashLocations 
           <p className="v2-page-sub">Cash locations, bank balance, receivables, payables and ledger, all in one place</p>
         </div>
       </div>
+      <AccountsSyncBar sync={sync} />
 
       {/* 1) SNAPSHOT */}
       <div className="v2-panel" style={{ marginBottom: 18 }}>
@@ -17130,12 +17126,12 @@ function ReportsV2({ leads }) {
   const vendorDues = useMemo(() => {
     const byVendor = new Map();
     leads
-      .filter((d) => !isCancelledStage(d))
+      .filter(isBookedStage)
       .forEach((d) => {
         dealVendors(d).forEach((v) => {
           const name = (v.name || v.hotelName || v.airlineName || v.vendorSource || v.label || 'Unnamed').trim();
           if (!name || name === 'Unnamed') return;
-          const cost = toINR(v.costPrice, v.currency, v.exchangeRate);
+          const cost = vendorCostINR(v, d);
           const paid = sumBy(v.payments, 'amount');
           const pending = cost - paid;
           if (pending <= 0) return;
@@ -17806,7 +17802,7 @@ function ReportsV2({ leads }) {
                   <td style={{ fontWeight: 600 }}>{v.name}</td>
                   <td style={{ textAlign: 'center' }}>{v.deals}</td>
                   <td style={{ textAlign: 'right' }}>{fmtINR(v.cost)}</td>
-                  <td style={{ textAlign: 'right', fontWeight: 600, color: v.due > 0 ? '#dc2626' : '#059669' }}>{v.due > 0 ? fmtINR(v.due) : 'Settled'}</td>
+                  <td style={{ textAlign: 'right', fontWeight: 600, color: v.due > 0 ? '#dc2626' : v.bookings ? '#059669' : '#94a3b8' }}>{v.due > 0 ? fmtINR(v.due) : v.bookings ? 'Settled' : '—'}</td>
                   <td style={{ textAlign: 'right', fontWeight: 600, color: v.margin === null ? '#9aa7c4' : v.margin >= 0 ? '#059669' : '#dc2626' }}>
                     {v.margin === null ? '—' : fmtINR(v.margin)}
                   </td>
@@ -18591,6 +18587,8 @@ export default function V2Pages() {
   const [selectedDeal, setSelectedDeal] = useState(null);
   const { items, loading, error, refetch, stale, staleSince } = useLeads();
   const { tasks, refetch: refetchTasks } = useTasks();
+  // Upload accounts and vendor contacts kept in this browser as soon as the CRM opens.
+  useEffect(() => { if (localStorage.getItem('token')) { accountsBook.sync(); vendorNotesBook.sync(); } }, []);
 
   const navigate = useCallback((key) => {
     if (ROUTABLE_V2_KEYS.includes(key)) { setRoute(key); setSelectedDeal(null); }

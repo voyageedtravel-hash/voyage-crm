@@ -151,21 +151,76 @@ const start = async () => {
       return `VE-${year}-${String(counter.seq).padStart(3, "0")}`;
     }
 
+    // Runs jobs with the same key one after another, so two saves of the same
+    // record that arrive together are never checked at the same moment.
+    const _queues = new Map();
+    function inOrder(key, job) {
+      const p = (_queues.get(key) || Promise.resolve()).catch(() => {}).then(job);
+      _queues.set(key, p);
+      p.catch(() => {}).then(() => { if (_queues.get(key) === p) _queues.delete(key); });
+      return p;
+    }
+
+    // ─── WEBSITE LEADS ────────────────────────────────────────────────────────
+    // One website chat calls us up to three times (form filled, chat started,
+    // itinerary sent). Same phone within 7 days and still a new lead = update
+    // that lead instead of adding another one.
+    const last10 = (p) => String(p || "").replace(/\D/g, "").slice(-10);
+    async function _saveWebsiteLead({ name, phone, email, destination, travelDates, source, remarks }) {
+      const key = last10(phone);
+      if (key.length === 10) {
+        const recent = await Lead.find({ websiteLead: true, stage: "New Lead", webPhone: key, createdAt: { $gte: new Date(Date.now() - 7 * 864e5) } }).sort({ _id: -1 }).limit(1);
+        const old = recent[0] && recent[0].toObject();
+        if (old) {
+          const set = { updatedAt: new Date() };
+          if (destination && !old.destination) set.destination = destination;
+          if (travelDates && !old.travelDates) set.travelDates = travelDates;
+          if (email && !old.email) set.email = email;
+          if (remarks && !String(old.remarks || "").includes(remarks)) set.remarks = [old.remarks, remarks].filter(Boolean).join("\n");
+          await Lead.updateOne({ _id: old._id }, { $set: set, $inc: { _rev: 1 } });
+          return old.dealNumber;
+        }
+      }
+      const dealNumber = await getNextDealNumber();
+      await new Lead({
+        dealNumber,
+        clientName: String(name || "Website Enquiry").slice(0, 80), contactNo: String(phone || "").slice(0, 20), email: String(email || "").slice(0, 120),
+        destination: String(destination || "").slice(0, 80), travelDates: travelDates || "", remarks: String(remarks || "").slice(0, 2000),
+        source: source || "Website", leadSource: "Website", modeOfQuery: "Website",
+        stage: "New Lead", status: "Not Actioned", priority: "Normal",
+        websiteLead: true, webPhone: key, _savedAt: new Date().toISOString(),
+      }).save();
+      return dealNumber;
+    }
+    const saveWebsiteLead = (info) => {
+      const key = last10(info.phone);
+      return key ? inOrder("web:" + key, () => _saveWebsiteLead(info)) : _saveWebsiteLead(info);
+    };
+
+    // Website leads saved before this fix kept name/phone in client.{name,phone},
+    // which the CRM does not read, so they showed as "Unknown". Copy them over
+    // once. Only fills leads that have no clientName; nothing is overwritten.
+    (async () => {
+      const broken = await Lead.find({ clientName: { $exists: false }, "client.name": { $exists: true } }).limit(2000).lean();
+      for (const l of broken) {
+        const c = l.client || {};
+        const set = { clientName: c.name || "Website Enquiry" };
+        if (!l.contactNo && last10(c.phone).length === 10) set.contactNo = c.phone;
+        if (!l.destination && c.destination) set.destination = c.destination;
+        if (!l.remarks && l.notes) set.remarks = l.notes;
+        if (!l.leadSource) set.leadSource = "Website";
+        if (!l.modeOfQuery) set.modeOfQuery = "Website";
+        await Lead.updateOne({ _id: l._id, clientName: { $exists: false } }, { $set: set });
+      }
+      if (broken.length) console.log(`Website leads repaired ✅ (${broken.length})`);
+    })().catch((e) => console.warn("Website lead repair failed:", e.message));
+
     // ─── PUBLIC LEAD CAPTURE (Website AI Chat — no auth) ─────────────────────
     app.post("/api/public/lead", publicLimiter, async (req, res) => {
       try {
         const { name, phone, source, page } = req.body || {};
         if (!name || !phone) return res.status(400).json({ error: "name and phone required" });
-        const dealNumber = await getNextDealNumber();
-        const lead = new Lead({
-          dealNumber,
-          client: { name: String(name).slice(0, 80), phone: String(phone).slice(0, 20), destination: "" },
-          source: source || "Website AI Chat",
-          page: page || "",
-          status: "new",
-          notes: `Auto-captured from ${source || "Website AI Chat"} on ${page || "website"}`,
-        });
-        await lead.save();
+        const dealNumber = await saveWebsiteLead({ name: String(name), phone: String(phone), source: source || "Website AI Chat", remarks: page ? `Website page: ${String(page).slice(0, 200)}` : "" });
         res.json({ ok: true, dealNumber });
       } catch (err) {
         res.status(500).json({ error: err.message });
@@ -181,7 +236,6 @@ const start = async () => {
       try {
         const { slug, sectorIdx, date, fare, channel, ts, ua, ref } = req.body || {};
         const destName = String(slug || "unknown").replace(/-/g, " ");
-        const dealNumber = await getNextDealNumber();
         const notes = `BLOCKED FARE 1-CLICK ENQUIRY
 Destination: ${destName}
 Travel date: ${date || "unspecified"}
@@ -191,19 +245,11 @@ Sector idx: ${sectorIdx}
 Referrer: ${ref || "direct"}
 UA: ${(ua || "").slice(0, 200)}
 Captured: ${ts || new Date().toISOString()}`;
-        const lead = new Lead({
-          dealNumber,
-          client: {
-            name: `Blocked-Fare Visitor (${destName})`,
-            phone: "WA/Email enquiry",
-            destination: String(destName).slice(0, 80),
-          },
-          source: "Special Blocked Fares",
-          page: `/special-fares/destination.html?slug=${slug || ""}`,
-          status: "new",
-          notes,
+        const dealNumber = await saveWebsiteLead({
+          name: `Special Fares visitor (${destName.replace(/\b\w/g, (c) => c.toUpperCase()).slice(0, 50)})`, phone: "",
+          destination: destName.replace(/\b\w/g, (c) => c.toUpperCase()), travelDates: date ? String(date).slice(0, 40) : "",
+          source: "Special Blocked Fares", remarks: notes,
         });
-        await lead.save();
         res.json({ ok: true, dealNumber });
       } catch (err) {
         // Never fail the user's WhatsApp click
@@ -217,7 +263,8 @@ Captured: ${ts || new Date().toISOString()}`;
     app.post("/api/leads", authMiddleware, async (req, res) => {
       try {
         const dealNumber = req.body.dealNumber || await getNextDealNumber();
-        const lead = new Lead({ ...req.body, dealNumber, createdBy: req.user.id });
+        const { _rev, _baseRev, ...fields } = req.body; // a new deal starts its own revision
+        const lead = new Lead({ ...fields, dealNumber, createdBy: req.user.id });
         await lead.save();
         res.json(lead);
       } catch (err) {
@@ -290,12 +337,17 @@ Captured: ${ts || new Date().toISOString()}`;
             }
           }
         }
-        const lead = await Lead.findByIdAndUpdate(
-          req.params.id,
-          { ...req.body, updatedAt: new Date() },
-          { new: true }
-        );
-        if (!lead) return res.status(404).json({ error: "Deal not found" });
+        // _rev counts saves. The CRM sends the revision its change was made from
+        // (_baseRev); if someone saved in between, answer STALE so the CRM can
+        // combine both changes instead of overwriting the other person's work.
+        const { _rev, _baseRev, ...fields } = req.body;
+        const filter = { _id: req.params.id };
+        if (_baseRev !== undefined) filter._rev = Number(_baseRev) ? Number(_baseRev) : { $in: [null, 0] };
+        const lead = await inOrder("deal:" + req.params.id, () => Lead.findOneAndUpdate(filter, { $set: { ...fields, updatedAt: new Date() }, $inc: { _rev: 1 } }, { new: true }));
+        if (!lead) {
+          if (await Lead.exists({ _id: req.params.id })) return res.status(409).json({ code: "STALE", error: "This deal was just changed on another screen. Reload it and try again." });
+          return res.status(404).json({ error: "Deal not found" });
+        }
         res.json(lead);
       } catch (err) {
         res.status(500).json({ error: err.message });
@@ -312,6 +364,48 @@ Captured: ${ts || new Date().toISOString()}`;
         res.status(500).json({ error: err.message });
       }
     });
+
+    // ─── BOOKS: shared documents (accounts, vendor contacts) ──────────────────
+    // Stored as JSON text because vendor names used as keys may contain dots.
+    // Older versions go to BookHistory (last 60). Both are in the daily backup.
+    const Book = mongoose.model("Book", new mongoose.Schema({ _id: String, json: String, rev: Number, updatedBy: String }, { timestamps: true }));
+    const BookHistory = mongoose.model("BookHistory", new mongoose.Schema({ key: String, json: String, rev: Number, reason: String }, { timestamps: true }));
+    const BOOK_KEYS = new Set(["accounts", "vendor_notes"]);
+    const bookOut = (b) => ({ rev: b ? b.rev : 0, data: b ? JSON.parse(b.json) : null, updatedAt: b ? b.updatedAt : null });
+    const keepBook = async (key, json, rev, reason) => {
+      await BookHistory.create({ key, json, rev, reason });
+      const old = await BookHistory.find({ key }).sort({ _id: -1 }).skip(60).select("_id").lean();
+      if (old.length) await BookHistory.deleteMany({ _id: { $in: old.map((o) => o._id) } });
+    };
+    app.get("/api/books/:key", authMiddleware, async (req, res) => {
+      try {
+        if (!BOOK_KEYS.has(req.params.key)) return res.status(404).json({ error: "Unknown book" });
+        res.json(bookOut(await Book.findById(req.params.key)));
+      } catch (err) { res.status(500).json({ error: err.message }); }
+    });
+    app.put("/api/books/:key", authMiddleware, (req, res) => inOrder("book:" + req.params.key, async () => {
+      try {
+        const key = req.params.key, { data, baseRev, copyOnly, keepOld } = req.body || {};
+        if (!BOOK_KEYS.has(key)) return res.status(404).json({ error: "Unknown book" });
+        if (!data || typeof data !== "object" || Array.isArray(data)) return res.status(400).json({ error: "data required" });
+        const json = JSON.stringify(data);
+        if (copyOnly) { await keepBook(key, json, 0, "copy from another device"); return res.json({ ok: true }); }
+        const updatedBy = (req.user && (req.user.email || req.user.name)) || "";
+        const before = await Book.findById(key).lean();
+        const rev = Number(baseRev) || 0;
+        if ((before ? before.rev : 0) !== rev) return res.status(409).json(bookOut(before));
+        if (before) {
+          const lastCopy = await BookHistory.findOne({ key }).sort({ _id: -1 }).select("createdAt").lean();
+          if (keepOld || !lastCopy || Date.now() - new Date(lastCopy.createdAt) > 12 * 36e5) await keepBook(key, before.json, before.rev, keepOld ? "before replace" : "regular copy");
+          const saved = await Book.findOneAndUpdate({ _id: key, rev }, { $set: { json, updatedBy }, $inc: { rev: 1 } }, { new: true });
+          if (!saved) return res.status(409).json(bookOut(await Book.findById(key)));
+          return res.json({ rev: saved.rev });
+        }
+        try { await Book.create({ _id: key, json, rev: 1, updatedBy }); }
+        catch (e) { if (e.code === 11000) return res.status(409).json(bookOut(await Book.findById(key))); throw e; }
+        res.json({ rev: 1 });
+      } catch (err) { res.status(500).json({ error: err.message }); }
+    }));
 
     // ─── TASK ROUTES (V2) ─────────────────────────────────────────────────────
     app.get("/api/tasks", authMiddleware, async (req, res) => {
@@ -903,20 +997,7 @@ ${cfg.qrgText}
       try {
         const { clientName, contactNo, destination, email, source, remarks } = req.body;
         if (!clientName && !contactNo) return res.status(400).json({ error: "Name or contact required" });
-        const dealNumber = await getNextDealNumber();
-        const lead = new Lead({
-          clientName: clientName || "Website Enquiry",
-          contactNo: contactNo || "",
-          email: email || "",
-          destination: destination || "",
-          source: source || "Website AI",
-          modeOfQuery: "Website",
-          remarks: remarks || "",
-          status: "Not Actioned",
-          dealNumber,
-          _savedAt: new Date().toISOString(),
-        });
-        await lead.save();
+        const dealNumber = await saveWebsiteLead({ name: clientName, phone: contactNo, email, destination, source: source || "Website AI", remarks });
         res.json({ success: true, dealNumber });
       } catch (err) {
         res.status(500).json({ error: err.message });
@@ -1117,7 +1198,7 @@ ${cfg.qrgText}
       }
     });
 
-    app.get("/api/version", (req, res) => res.json({ version: "2.4.0-otp-reset", deployed: "2026-06-08", features: ["whatsapp-otp", "role-enum-expanded", "updateOne-reset"] }));
+    app.get("/api/version", (req, res) => res.json({ version: "2.5.0-shared-accounts", deployed: "2026-12-26", features: ["whatsapp-otp", "role-enum-expanded", "updateOne-reset"] }));
 
     // Lightweight health check for UptimeRobot-style keep-alive pings so
     // Render's free-tier container does not sleep after 15 min of
