@@ -32,7 +32,9 @@ export const SKY_CSS = `
 .gl h2{font-size:25pt;margin-bottom:5mm}
 .gl .glance{border-color:rgba(255,255,255,.35);margin-bottom:7mm}.gl .glance div{color:#b9c6de;padding:3.5mm 2mm 3.5mm 0}.gl .glance b{color:#e9c987}
 .gl .toc{margin-bottom:7mm;column-gap:9mm}.gl .toc a{color:#fff;border-color:rgba(255,255,255,.2);padding:1.7mm 0;font-size:9.8pt}
-.gl .price{margin:0;padding:6mm 0 0;background:none;border-top:.8pt solid #e9c987}
+.gl .price{margin:0;padding:5mm 0 0;background:none;border-top:.8pt solid #e9c987;font-size:10.4pt}
+.gl .price .big{font-size:30pt;color:#e9c987;margin-top:.5mm}.gl .price table{margin-top:3.5mm}.gl .price td{padding:2mm 0}.gl .price td .muted{display:inline;margin-left:3mm}
+.gl .long .toc{columns:3;column-gap:6mm}.gl .long .glance{margin-bottom:5mm}.gl .long .toc{margin-bottom:5mm}.gl .long .toc a{font-size:9pt}
 .sky-cap{position:absolute;left:18mm;top:18mm;width:112mm;color:#fff;font:400 20pt/1.18 'Bodoni Moda','Figtree',Georgia,serif}
 .sky-cap span{display:block;font:400 9.8pt/1.45 Figtree,sans-serif;color:#b9c6de;margin-top:2.5mm}
 .rt{color:#fff;background:#0a1430}.rt .map{position:absolute;left:0;right:0;top:0}.rt .map svg,.rt .map img{width:100%;height:100%;display:block}
@@ -108,6 +110,9 @@ function pack(){
     });
     box.remove()
   });
+  /* A long price list needs more dark ground: raise the landscape to meet it. */
+  var gl=document.querySelector('.gl'),gr=document.querySelector('.ground');
+  if(gl&&gr){var dy=Math.max(-82,Math.min(0,gl.offsetTop/u-168));gr.setAttribute('transform','translate(0 '+dy.toFixed(1)+')');var cap=document.querySelector('.sky-cap');if(cap&&dy<-62)cap.remove()}
   [].forEach.call(document.querySelectorAll('.full,.wp'),function(p,i){if(p.className.indexOf('wp')<0)return;var f=document.createElement('div');f.className='pf';f.innerHTML='<span>Voyage-Ed Travels</span><span>'+(i+1)+'</span>';p.appendChild(f)})
 }
 /* The route map arrives as a daylight map. Redraw it for the night page. */
@@ -168,8 +173,8 @@ export function skyPages({ p, plan, stays, place, nights, esc, plural, dateOf })
     <div class="sky-title"><div class="for">For ${esc(p.deal.clientName) || 'our guest'}</div><h1 style="font-size:${size}pt">${title}</h1>
       <div class="f"><div>${esc(p.deal.travelDates) || 'Dates to be confirmed'}</div>${nights ? `<div>${plural(nights, 'night')}</div>` : ''}<div>${p.paxLine}</div></div></div></header>`;
   // Page two: the real sky of the first night above the trip in numbers.
-  const night = (inner) => `<section class="full" style="background:${NIGHT.land[3]}">${page(`${skyRect(NIGHT, 'sk-c', 200)}${view.svg}${land(homeKind, NIGHT, `${place}c`, 118)}<rect x="-1" y="161" width="212" height="137" fill="${NIGHT.land[3]}"/>${rails(-2)}`)}
-    ${real ? `<div class="sky-cap">The stars waiting for you in ${esc(g0.name)}<span>Look ${view.dir} at 9 pm on ${long(start)}, your first night, and this is the sky above you.</span></div>` : ''}<div class="gl">${inner}</div></section>`;
+  const night = (inner) => `<section class="full" style="background:${NIGHT.land[3]}">${page(`${skyRect(NIGHT, 'sk-c', 200)}${view.svg}<g class="ground">${land(homeKind, NIGHT, `${place}c`, 118)}<rect x="-1" y="161" width="212" height="260" fill="${NIGHT.land[3]}"/></g>${rails(-2)}`)}
+    ${real ? `<div class="sky-cap">The stars waiting for you in ${esc(g0.name)}<span>Look ${view.dir} at 9 pm on ${long(start)}, your first night, and this is the sky above you.</span></div>` : ''}<div class="gl"><div${/<tr>/.test(inner) ? ' class="long"' : ''}>${inner}</div></div></section>`;
   const route = (map, flightsHTML, legCount) => {
     const foot = flightsHTML ? 34 + legCount * 31 : 0, h = 297 - foot + 8;
     const url = map.url.replace(/width=\d+&height=\d+/, `width=700&height=${Math.round((700 * h) / 210)}`);
