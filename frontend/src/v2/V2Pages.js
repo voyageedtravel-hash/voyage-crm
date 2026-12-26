@@ -18,6 +18,8 @@ import { QUOTE_FIELDS, extractQuoteFields, quoteTopLevel, activeQuoteIndexOf, bo
 import { mergeDeal, clashText } from './merge';
 import { useBook } from './books';
 import { accountsBook, vendorNotesBook } from './accounts';
+import VendorSelect from './VendorSelect';
+import { vendorsBook, supplierName } from './vendors';
 import { splitDays, introText, dateHeading, dayNumbers, joinLines } from './days';
 import { JDQuestion, JDPanel } from './JoiningDirect';
 
@@ -4143,7 +4145,7 @@ function buildProposalHTMLV2(deal, opts) {
     const label = tv.tripType === 'return' ? 'RETURN' : tv.tripType === 'multi-city' ? 'MULTI-LEG' : 'ONE WAY';
     return `
     <div style="background:#fff;border:1px solid #e3eaf7;border-radius:16px;overflow:hidden;margin-bottom:16px;box-shadow:0 3px 14px rgba(13,27,62,.06)">
-      <div style="background:linear-gradient(135deg,#0d1b3e,#1a3060);color:#fff;padding:10px 18px;font-size:12px;font-weight:700;letter-spacing:1px">🚆 TRAIN · ${label}${tv.isInternational ? ' · INTERNATIONAL' : ''}${tv.name ? ` · ${escHtml(tv.name)}` : ''}</div>
+      <div style="background:linear-gradient(135deg,#0d1b3e,#1a3060);color:#fff;padding:10px 18px;font-size:12px;font-weight:700;letter-spacing:1px">🚆 TRAIN · ${label}${tv.isInternational ? ' · INTERNATIONAL' : ''}</div>
       ${outSegs.map(trainSegRow).join('')}
       ${retSegs.map((s) => `<div style="background:#f8fafd;font-size:10px;color:#7d8bab;padding:4px 18px;font-weight:700;letter-spacing:1px">RETURN</div>` + trainSegRow(s)).join('')}
     </div>`;
@@ -5183,7 +5185,7 @@ function buildVouchersHTMLV2(deal, opts) {
   const hotels = o.hotel ? (deal.hotelVendors || []).filter((h) => h.hotelName) : [];
   const flights = o.flight ? (deal.flightVendors || []).flatMap((f) => [...(f.sectors || []), ...(f.returnSectors || [])].filter((s) => s.from || s.to).map((s) => ({ ...s, airline: s.airlineName || f.airlineName || f.name, _for: jdOn(deal) ? serviceGroupNames(f, deal, 'flight').join(', ') : '' }))) : [];
   // eslint-disable-next-line no-unused-vars
-  const trains = (deal.trainVendors || []).flatMap((t) => [...(t.segments || []), ...(t.returnSegments || [])].filter((s) => s.from || s.to).map((s) => ({ ...s, trainName: t.name })));
+  const trains = (deal.trainVendors || []).flatMap((t) => [...(t.segments || []), ...(t.returnSegments || [])].filter((s) => s.from || s.to));
   const ref = deal.dealNumber || 'VE-VOUCHER';
   const guest = clientName(deal);
   const pax = `${deal.adults || 0} Adults${Number(deal.children) > 0 ? ', ' + deal.children + ' Children' : ''}`;
@@ -8114,9 +8116,7 @@ function AddFlightModal({ deal, editing, onClose, onSaved }) {
 
       <div>
         <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Vendor Name * <span style={{ fontWeight: 400, color: '#94a3b8', fontSize: 10 }}>(supplier/DMC you will pay)</span></div>
-        <input value={name} onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. The Vietnam DMC, GoAir Consolidator, IndiGo direct"
-          style={inputStyle} />
+        <VendorSelect service="flight" label="Vendor" value={name} onChange={setName} style={inputStyle} />
         <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 4 }}>Payments, the dues board and accounts are tracked under this name.</div>
       </div>
 
@@ -8323,7 +8323,7 @@ function AddTrainModal({ deal, editing, onClose, onSaved }) {
         if (segments.filter((s) => s.from || s.to || s.trainName).length + newSegs.length > 1) setTripType('multi-city');
       }
 
-      if (!name.trim()) setName(j.vendorName || newSegs[0].trainName || '');
+      if (!name.trim()) setName(j.vendorName || '');
       if (j.costPrice != null && !costPrice) setCostPrice(String(j.costPrice));
 
       const totalLegs = newSegs.length + newRet.length;
@@ -8383,7 +8383,7 @@ function AddTrainModal({ deal, editing, onClose, onSaved }) {
 
       <div>
         <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Vendor / Booking Name</div>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="IRCTC / agent name (optional — auto-fills from train name)" style={inputStyle} />
+        <VendorSelect service="train" label="Vendor" value={name} onChange={setName} style={inputStyle} />
       </div>
 
       <div style={{ fontSize: 11, fontWeight: 700, color: '#5a6b8c', letterSpacing: .5, marginBottom: 4 }}>TRIP TYPE</div>
@@ -8649,7 +8649,7 @@ function AddHotelModal({ deal, editing, onClose, onSaved }) {
         </div>
         <div>
           <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Booked via</div>
-          <input value={form.vendorSource} onChange={set('vendorSource')} placeholder="e.g. MMT, TBO, Tripjack" style={inputStyle} />
+          <VendorSelect service="hotel" label="Booked via" value={form.vendorSource} onChange={(v) => setForm((f) => ({ ...f, vendorSource: v }))} style={inputStyle} />
         </div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
@@ -8872,8 +8872,8 @@ function AddLandModal({ deal, editing, onClose, onSaved }) {
     <ModalShell title={editing ? '✎ Edit Land Package' : '+ Add Land Package / Itinerary'} onClose={onClose} onSubmit={submit} saving={saving} err={err} submitLabel={editing ? '✓ Save Changes' : '✓ Add'}>
       <PasteZone hint="Click here, then paste (Ctrl+V) DMC quote/itinerary — screenshot(s), PDF, or plain text; multiple files supported" accept="image/*,.pdf" multiple onFiles={processFiles} onPlainText={handlePlainText} extracting={extracting} summary={aiSummary} />
       <div>
-        <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Vendor / Package Name *</div>
-        <input value={form.name} onChange={set('name')} placeholder="e.g. ABC DMC — Bali 5N Land Package" style={inputStyle} />
+        <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Vendor *</div>
+        <VendorSelect service="land" label="Vendor" value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} style={inputStyle} />
       </div>
       <div>
         <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Confirmation No.</div>
@@ -9000,7 +9000,7 @@ function AddCustomRowModal({ deal, editing, onClose, onSaved }) {
       </div>
       <div>
         <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Vendor Name</div>
-        <input value={form.vendorName} onChange={set('vendorName')} placeholder="Who supplies this service" style={inputStyle} />
+        <VendorSelect service="custom" label="Vendor" value={form.vendorName} onChange={(v) => setForm((f) => ({ ...f, vendorName: v }))} style={inputStyle} />
       </div>
       <CurrencyCostRow form={form} setForm={setForm} />
       <PaxRatesFields jdKind="custom" jdVendor={{ ...form, id: editing && editing.id }} form={form} setForm={setForm} deal={deal} />
@@ -9078,7 +9078,7 @@ function AddVisaModal({ deal, editing, onClose, onSaved }) {
       </div>
       <div>
         <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Vendor Name</div>
-        <input value={form.vendorName} onChange={set('vendorName')} placeholder="e.g. VFS Global, BLS International" style={inputStyle} />
+        <VendorSelect service="visa" label="Vendor" value={form.vendorName} onChange={(v) => setForm((f) => ({ ...f, vendorName: v }))} style={inputStyle} />
       </div>
       <CurrencyCostRow form={form} setForm={setForm} />
       <PaxRatesFields jdKind="visa" jdVendor={{ ...form, id: editing && editing.id }} form={form} setForm={setForm} deal={deal} />
@@ -9316,7 +9316,7 @@ function AddCruiseModal({ deal, editing, onClose, onSaved }) {
       </div>
       <div>
         <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Vendor / Agent Name</div>
-        <input value={form.name} onChange={set('name')} placeholder="e.g. Akbar Travels" style={inputStyle} />
+        <VendorSelect service="cruise" label="Vendor" value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} style={inputStyle} />
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
         <div>
@@ -9530,7 +9530,10 @@ function AddCabModal({ deal, editing, onClose, onSaved }) {
   return (
     <ModalShell title={editing ? '✎ Edit Cab / Taxi' : '+ Add Cab / Taxi'} onClose={onClose} onSubmit={submit} saving={saving} err={err} submitLabel={editing ? '✓ Save Changes' : '✓ Add'}>
       <PasteZone hint="Click here, then paste (Ctrl+V) cab quote or booking screenshot" accept="image/*,.pdf" multiple onFiles={processFiles} extracting={extracting} summary={aiSummary} />
-      {field('name', 'Vendor / Cab Company', { placeholder: 'e.g. Savaari, local driver' })}
+      <div>
+        <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Vendor</div>
+        <VendorSelect service="cab" label="Vendor" value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} style={inputStyle} />
+      </div>
       <div style={two}>
         <div>
           <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Service Type</div>
@@ -9566,6 +9569,7 @@ function AddCabModal({ deal, editing, onClose, onSaved }) {
 
 function AddInsuranceModal({ deal, editing, onClose, onSaved }) {
   const [form, setForm] = useState(() => editing ? {
+    vendorSource: editing.vendorSource || '',
     name: editing.name || '', policyNumber: editing.policyNumber || '',
     policyType: editing.policyType || INSURANCE_POLICY_TYPES[0],
     coverageAmount: editing.coverageAmount != null ? String(editing.coverageAmount) : '',
@@ -9629,6 +9633,7 @@ function AddInsuranceModal({ deal, editing, onClose, onSaved }) {
         coverageAmount: Number(form.coverageAmount) || 0, sumInsured: form.sumInsured,
         startDate: form.startDate, endDate: form.endDate,
         coveredTravellers: Number(form.coveredTravellers) || 0,
+        vendorSource: form.vendorSource || '',
         currency: form.currency, costPrice: Number(form.costPrice) || 0, sellingPrice: Number(form.sellingPrice) || 0,
         exchangeRate: form.currency === 'INR' ? 1 : (Number(form.exchangeRate) || 0),
         paxPricing: form.paxPricing, paxRates: form.paxPricing ? form.paxRates : {},
@@ -9650,6 +9655,10 @@ function AddInsuranceModal({ deal, editing, onClose, onSaved }) {
       {!editing && (
         <PasteZone hint="Click here, then paste (Ctrl+V) insurance policy document(s)" accept="image/*,.pdf" multiple onFiles={processFiles} extracting={extracting} summary={aiSummary} />
       )}
+      <div>
+        <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Booked via</div>
+        <VendorSelect service="insurance" label="Booked via" value={form.vendorSource || ''} onChange={(v) => setForm((f) => ({ ...f, vendorSource: v }))} style={inputStyle} />
+      </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
         <div>
           <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Insurance Provider *</div>
@@ -14521,6 +14530,8 @@ function ProposalsV2({ leads, onDealClick }) {
    new, lightweight addition (phone/email/notes per vendor name),
    stored on the server the same way as Accounts (see books.js). ─────────── */
 
+const SUPPLIER_KIND = { hotelVendors: 'hotel', flightVendors: 'flight', trainVendors: 'train', landVendors: 'land', visaVendors: 'visa', cruiseVendors: 'cruise', insuranceVendors: 'insurance', cabVendors: 'cab', pricingRows: 'custom' };
+
 function VendorsV2({ leads }) {
   const notes = useBook(vendorNotesBook).data;
   const [editingVendor, setEditingVendorNote] = useState(null);
@@ -14538,8 +14549,8 @@ function VendorsV2({ leads }) {
       // just show what was actually paid to the vendor.
       const booked = isBookedStage(l);
       categories.forEach(([key, label]) => {
-        (l[key] || []).map((v) => (key === 'pricingRows' ? { ...normalizePricingRow(v), name: v.vendorName || v.label } : v)).forEach((v) => {
-          const name = (v.name || v.hotelName || 'Unnamed').trim();
+        (l[key] || []).map((v) => (key === 'pricingRows' ? normalizePricingRow(v) : v)).forEach((v) => {
+          const name = supplierName(SUPPLIER_KIND[key], v);
           const mapKey = label + '|' + name;
           if (!map.has(mapKey)) map.set(mapKey, { name, category: label, cost: 0, paid: 0, due: 0, bookings: 0, quoted: 0 });
           const entry = map.get(mapKey);
@@ -14982,15 +14993,15 @@ function AccountsV2({ leads, onDealClick }) {
     const map = new Map();
     bookedD.forEach((d) => {
       const vs = [
-        ...(d.hotelVendors || []).map((v) => ({ ...v, _k: 'Hotel', _n: v.hotelName || v.name })),
-        ...(d.flightVendors || []).map((v) => ({ ...v, _k: 'Flight', _n: v.name })),
-        ...(d.trainVendors || []).map((v) => ({ ...v, _k: 'Train', _n: v.name })),
-        ...(d.landVendors || []).map((v) => ({ ...v, _k: 'Land', _n: v.name })),
-        ...(d.visaVendors || []).map((v) => ({ ...v, _k: 'Visa', _n: v.name })),
-        ...(d.cruiseVendors || []).map((v) => ({ ...v, _k: 'Cruise', _n: v.shipName || v.name })),
-        ...(d.insuranceVendors || []).map((v) => ({ ...v, _k: 'Insurance', _n: v.name })),
-        ...(d.cabVendors || []).map((v) => ({ ...v, _k: 'Cab', _n: v.name })),
-        ...(d.pricingRows || []).map(normalizePricingRow).map((v) => ({ ...v, _k: 'Custom', _n: v.vendorName || v.label })),
+        ...(d.hotelVendors || []).map((v) => ({ ...v, _k: 'Hotel', _n: supplierName('hotel', v) })),
+        ...(d.flightVendors || []).map((v) => ({ ...v, _k: 'Flight', _n: supplierName('flight', v) })),
+        ...(d.trainVendors || []).map((v) => ({ ...v, _k: 'Train', _n: supplierName('train', v) })),
+        ...(d.landVendors || []).map((v) => ({ ...v, _k: 'Land', _n: supplierName('land', v) })),
+        ...(d.visaVendors || []).map((v) => ({ ...v, _k: 'Visa', _n: supplierName('visa', v) })),
+        ...(d.cruiseVendors || []).map((v) => ({ ...v, _k: 'Cruise', _n: supplierName('cruise', v) })),
+        ...(d.insuranceVendors || []).map((v) => ({ ...v, _k: 'Insurance', _n: supplierName('insurance', v) })),
+        ...(d.cabVendors || []).map((v) => ({ ...v, _k: 'Cab', _n: supplierName('cab', v) })),
+        ...(d.pricingRows || []).map(normalizePricingRow).map((v) => ({ ...v, _k: 'Custom', _n: supplierName('custom', v) })),
       ];
       vs.forEach((v) => {
         const cost = toINR(v.costPrice, v.currency, v.exchangeRate);
@@ -17128,8 +17139,8 @@ function ReportsV2({ leads }) {
     leads
       .filter(isBookedStage)
       .forEach((d) => {
-        dealVendors(d).forEach((v) => {
-          const name = (v.name || v.hotelName || v.airlineName || v.vendorSource || v.label || 'Unnamed').trim();
+        Object.keys(SUPPLIER_KIND).flatMap((arr) => (d[arr] || []).map((x) => ({ arr, v: arr === 'pricingRows' ? normalizePricingRow(x) : x }))).forEach(({ arr, v }) => {
+          const name = supplierName(SUPPLIER_KIND[arr], v);
           if (!name || name === 'Unnamed') return;
           const cost = vendorCostINR(v, d);
           const paid = sumBy(v.payments, 'amount');
@@ -18588,7 +18599,7 @@ export default function V2Pages() {
   const { items, loading, error, refetch, stale, staleSince } = useLeads();
   const { tasks, refetch: refetchTasks } = useTasks();
   // Upload accounts and vendor contacts kept in this browser as soon as the CRM opens.
-  useEffect(() => { if (localStorage.getItem('token')) { accountsBook.sync(); vendorNotesBook.sync(); } }, []);
+  useEffect(() => { if (localStorage.getItem('token')) { accountsBook.sync(); vendorNotesBook.sync(); vendorsBook.sync(); } }, []);
 
   const navigate = useCallback((key) => {
     if (ROUTABLE_V2_KEYS.includes(key)) { setRoute(key); setSelectedDeal(null); }

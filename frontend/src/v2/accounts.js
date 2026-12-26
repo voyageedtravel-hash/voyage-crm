@@ -26,7 +26,7 @@ export const onlyStarterRows = (a) => !a.bankBalance && !(a.commitments || []).l
   && (a.ledger || []).every((l) => l.source === 'recurring' && starter(l.party, l.amount));
 
 const base = () => (window.location.hostname.includes('localhost') ? 'http://localhost:5000' : (window.__VOYAGE_API__ || 'https://voyage-crm.onrender.com'));
-const api = (key) => async (method, body) => {
+export const bookApi = (key) => async (method, body) => {
   const token = localStorage.getItem('token');
   if (!token) return { status: 401, body: {} };
   const res = await fetch(`${base()}/api/books/${key}`, {
@@ -37,7 +37,7 @@ const api = (key) => async (method, body) => {
 const toast = (m) => window.veToast && window.veToast(m, 'warning');
 
 export const accountsBook = createBook({
-  localKey: 'travelcrm_accounts', defaults: defaultAccounts, api: api('accounts'), isFresh: onlyStarterRows,
+  localKey: 'travelcrm_accounts', defaults: defaultAccounts, api: bookApi('accounts'), isFresh: onlyStarterRows,
   onClash: (c) => toast(`Also changed on another device just now: ${clashText(c)}. Your value was kept, please check it.`),
 });
-export const vendorNotesBook = createBook({ localKey: 'voyage_v2_vendor_notes', defaults: () => ({}), api: api('vendor_notes'), autoCombine: true });
+export const vendorNotesBook = createBook({ localKey: 'voyage_v2_vendor_notes', defaults: () => ({}), api: bookApi('vendor_notes'), autoCombine: true });

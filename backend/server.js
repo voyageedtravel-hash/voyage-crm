@@ -370,7 +370,7 @@ Captured: ${ts || new Date().toISOString()}`;
     // Older versions go to BookHistory (last 60). Both are in the daily backup.
     const Book = mongoose.model("Book", new mongoose.Schema({ _id: String, json: String, rev: Number, updatedBy: String }, { timestamps: true }));
     const BookHistory = mongoose.model("BookHistory", new mongoose.Schema({ key: String, json: String, rev: Number, reason: String }, { timestamps: true }));
-    const BOOK_KEYS = new Set(["accounts", "vendor_notes"]);
+    const BOOK_KEYS = new Set(["accounts", "vendor_notes", "vendors"]);
     const bookOut = (b) => ({ rev: b ? b.rev : 0, data: b ? JSON.parse(b.json) : null, updatedAt: b ? b.updatedAt : null });
     const keepBook = async (key, json, rev, reason) => {
       await BookHistory.create({ key, json, rev, reason });
@@ -1198,7 +1198,7 @@ ${cfg.qrgText}
       }
     });
 
-    app.get("/api/version", (req, res) => res.json({ version: "2.5.0-shared-accounts", deployed: "2026-12-26", features: ["whatsapp-otp", "role-enum-expanded", "updateOne-reset"] }));
+    app.get("/api/version", (req, res) => res.json({ version: "2.6.0-vendor-list", deployed: "2026-12-26", features: ["whatsapp-otp", "role-enum-expanded", "updateOne-reset"] }));
 
     // Lightweight health check for UptimeRobot-style keep-alive pings so
     // Render's free-tier container does not sleep after 15 min of

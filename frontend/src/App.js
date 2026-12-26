@@ -4145,7 +4145,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
       const label=tv.tripType==="return"?"RETURN":tv.tripType==="multi-city"?"MULTI-LEG":"ONE WAY";
       return `
       <div style="background:#fff;border:1px solid #e3eaf7;border-radius:16px;overflow:hidden;margin-bottom:16px;box-shadow:0 3px 14px rgba(13,27,62,.06)">
-        <div style="background:linear-gradient(135deg,#0d1b3e,#1a3060);color:#fff;padding:10px 18px;font-size:12px;font-weight:700;letter-spacing:1px">🚆 TRAIN · ${label}${tv.isInternational?" · INTERNATIONAL":""}${tv.name?` · ${esc(tv.name)}`:""}</div>
+        <div style="background:linear-gradient(135deg,#0d1b3e,#1a3060);color:#fff;padding:10px 18px;font-size:12px;font-weight:700;letter-spacing:1px">🚆 TRAIN · ${label}${tv.isInternational?" · INTERNATIONAL":""}</div>
         ${outSegs.map(trainSegRow).join("")}
         ${retSegs.map(s=>`<div style="background:#f8fafd;font-size:10px;color:#7d8bab;padding:4px 18px;font-weight:700;letter-spacing:1px">RETURN</div>`+trainSegRow(s)).join("")}
       </div>`;
