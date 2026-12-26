@@ -13,6 +13,8 @@
  */
 
 import React, { useState, useEffect, useMemo, useCallback, Suspense, lazy } from 'react';
+import { jdOn, servicePax, serviceGroupNames, groupsFor, splitDeal, sumPax, paxText, groupPax, groupErrors, tripSpan, fmtDate, dayNo, JD_KINDS } from './jd';
+import { JDQuestion, JDPanel } from './JoiningDirect';
 
 // Lazy-load the 3D globe (~400 kB of three.js) so it never blocks the
 // initial dashboard paint. It only renders on the Dashboard route and is
@@ -20,6 +22,7 @@ import React, { useState, useEffect, useMemo, useCallback, Suspense, lazy } from
 // first ~500 ms while the chunk downloads on the user's first visit; the
 // chunk is cached thereafter.
 const V2Globe = lazy(() => import('./V2Globe'));
+
 
 /* ─── Utils ──────────────────────────────────────────────── */
 
@@ -255,6 +258,7 @@ const dealVendors = (d) => [
   ...(d.hotelVendors || []),
   ...(d.flightVendors || []),
   ...(d.trainVendors || []),
+  ...(d.cabVendors || []),
   ...(d.landVendors || []),
   ...(d.visaVendors || []),
   ...(d.cruiseVendors || []),
@@ -301,15 +305,16 @@ const costINR = (d) => dealVendors(d).reduce((s, v) => s + vendorCostINR(v, d), 
 // Both paths keep the vendor's native currency and only convert to INR at
 // the end. If neither special case applies, the plain costPrice /
 // sellingPrice field is used exactly as before.
-const _paxCountsFor = (d) => ({
-  adult: n((d || {}).adults),
-  child: n((d || {}).children),
-  infant: n((d || {}).infants),
-});
+// On a Joining Direct deal a per-traveller rate counts only the groups using
+// that service; on every other deal it is all pax, as before.
+const _paxCountsFor = (v, d, kind) => {
+  const p = servicePax(v, d || {}, kind);
+  return { adult: p.adults, child: p.children, infant: p.infants };
+};
 
 const _paxTotal = (v, d, side /* 'C' or 'S' */) => {
   if (!v || !v.paxPricing || !v.paxRates) return 0;
-  const counts = _paxCountsFor(d);
+  const counts = _paxCountsFor(v, d);
   return PAX_RATE_TYPES.reduce((s, [k]) => s + (Number(v.paxRates[k + side]) || 0) * counts[k], 0);
 };
 
@@ -332,6 +337,32 @@ const vendorSellINR = (v, d) => {
   const room = _roomTotal(v, 'sell');
   if (room > 0) return toINR(room, v.currency, v.exchangeRate);
   return toINR(v.sellingPrice, v.currency, v.exchangeRate);
+};
+// One service's INR value for the Joining Direct split ('C' cost / 'S' sell).
+const jdValueFor = (d) => (v, side, kind) => {
+  const x = { ...(kind === 'custom' ? normalizePricingRow(v) : v), _jdKind: kind };
+  return side === 'C' ? vendorCostINR(x, d) : vendorSellINR(x, d);
+};
+const jdSplit = (d, total) => splitDeal(d, jdValueFor(d), total != null ? total : sellINR(d));
+
+// Everything to save when groups change: pax, plus the stored totals of every
+// per-traveller service (its pax count may have changed with the groups).
+const jdPatch = (d, jd) => {
+  const next = { ...d, jd };
+  const patch = { jd };
+  if (jdOn(next)) { Object.assign(patch, sumPax(jd.groups)); Object.assign(next, sumPax(jd.groups)); }
+  JD_KINDS.forEach(([key, kind]) => {
+    let changed = false;
+    const list = (d[key] || []).map((v) => {
+      const x = { ...v, _jdKind: kind };
+      const c = _paxTotal(x, next, 'C'), sl = _paxTotal(x, next, 'S');
+      if (!v.paxPricing || (!c && !sl) || (n(v.costPrice) === c && n(v.sellingPrice) === sl)) return v;
+      changed = true;
+      return { ...v, costPrice: c, sellingPrice: sl };
+    });
+    if (changed) patch[key] = list;
+  });
+  return patch;
 };
 const paidINR = (d) => sumBy(d.clientPayments, 'amount');
 
@@ -472,8 +503,8 @@ const MAX_QUOTES = 6;
 const QUOTE_FIELDS = [
   'destination', 'travelDates', 'adults', 'children', 'infants', 'nights',
   'hotelVendors', 'flightVendors', 'cruiseVendors', 'landVendors',
-  'trainVendors', 'visaVendors', 'insuranceVendors', 'activityVendors', 'transferVendors',
-  'useTiers', 'tiers', 'occupancyPricingRows', 'pricingRows', 'paxPricingMode',
+  'trainVendors', 'cabVendors', 'visaVendors', 'insuranceVendors', 'activityVendors', 'transferVendors',
+  'jd', 'useTiers', 'tiers', 'occupancyPricingRows', 'pricingRows', 'paxPricingMode',
   'aiItineraryText', 'aiItineraryVibe',
   'cancellationRules', 'cancellationNotes', 'quoteValidTill',
   'proposalDefaults',
@@ -482,6 +513,30 @@ function extractQuoteFields(src) {
   const out = {};
   for (const f of QUOTE_FIELDS) if (src && src[f] !== undefined) out[f] = src[f];
   return out;
+}
+// Every quote field with an explicit value, so a field the target quote never
+// had (e.g. custom rows, Joining Direct) can't be left behind from the last one.
+const QUOTE_LIST_FIELDS = new Set(['tiers', 'occupancyPricingRows', 'pricingRows', 'cancellationRules']);
+function quoteTopLevel(quote) {
+  const out = {};
+  for (const f of QUOTE_FIELDS) {
+    if (quote && quote[f] !== undefined) out[f] = quote[f];
+    else if (/Vendors$/.test(f) || QUOTE_LIST_FIELDS.has(f)) out[f] = [];
+    else out[f] = f === 'jd' || f === 'proposalDefaults' ? null : '';
+  }
+  return out;
+}
+// Which quote the deal's top-level fields belong to. Deals saved before
+// activeQuoteId existed: pick the quote sharing the most services/details.
+function activeQuoteIndexOf(deal) {
+  const qs = Array.isArray(deal.quotes) ? deal.quotes : [];
+  if (qs.length < 2) return 0;
+  const byId = qs.findIndex((q) => q.id && q.id === deal.activeQuoteId);
+  if (byId >= 0) return byId;
+  const ids = new Set(QUOTE_FIELDS.filter((f) => /Vendors$/.test(f)).flatMap((f) => (deal[f] || []).map((v) => v.id)));
+  const score = qs.map((q) => QUOTE_FIELDS.filter((f) => /Vendors$/.test(f)).flatMap((f) => q[f] || []).filter((v) => ids.has(v.id)).length * 10
+    + (q.destination && q.destination === deal.destination ? 5 : 0) + (q.travelDates && q.travelDates === deal.travelDates ? 1 : 0));
+  return score.indexOf(Math.max(...score));
 }
 function liftQuoteToDeal(deal, quote) {
   const next = { ...deal };
@@ -501,7 +556,8 @@ function makeEmptyQuote(label) {
     travelDates: '',
     adults: 0, children: 0, infants: 0, nights: 0,
     hotelVendors: [], flightVendors: [], cruiseVendors: [], landVendors: [],
-    trainVendors: [], visaVendors: [], insuranceVendors: [], activityVendors: [], transferVendors: [],
+    trainVendors: [], cabVendors: [], visaVendors: [], insuranceVendors: [], activityVendors: [], transferVendors: [],
+    pricingRows: [], proposalDefaults: null, jd: null,
     useTiers: false, tiers: [], occupancyPricingRows: [],
     aiItineraryText: '', aiItineraryVibe: '',
     cancellationRules: [], cancellationNotes: '', quoteValidTill: '',
@@ -1540,6 +1596,8 @@ function NewLeadModal({ onClose, onCreated, allLeads }) {
     clientName: '', contactNo: '', email: '', destination: '',
     travelDates: '', adults: '2', children: '0', leadSource: '', remarks: '',
   });
+  const [jd, setJd] = useState(null); // Joining Direct: null until answered
+  const jdYes = !!(jd && jd.enabled);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
   const [selectedTemplate, setSelectedTemplate] = useState('');
@@ -1582,7 +1640,18 @@ function NewLeadModal({ onClose, onCreated, allLeads }) {
   };
 
   const submit = async () => {
+    if (!jd) { setErr('Pehle batao: Joining Direct hai ya nahi?'); return; }
     if (!form.clientName.trim()) { setErr('Client name is required'); return; }
+    let jdFields = { jd: { enabled: false } };
+    if (jdYes) {
+      // Dates may still be open at enquiry stage; the deal page keeps asking for them.
+      const bad = groupErrors(jd.groups).filter((t) => !/date daalo/.test(t));
+      if (bad.length) { setErr(bad.join(' · ')); return; }
+      const j = { enabled: true, groups: jd.groups, map: {} };
+      const { start, end } = tripSpan(j);
+      const iso = (d) => new Date(d * 86400000).toISOString().slice(0, 10);
+      jdFields = { jd: j, ...sumPax(jd.groups), ...(!form.travelDates.trim() && start != null && end != null ? { travelDates: `${fmtDate(iso(start))} - ${fmtDate(iso(end))} ${iso(end).slice(0, 4)}` } : {}) };
+    }
     setSaving(true);
     setErr('');
     try {
@@ -1591,6 +1660,7 @@ function NewLeadModal({ onClose, onCreated, allLeads }) {
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({
           ...form,
+          ...jdFields,
           stage: 'New Lead',
           status: 'Not Actioned',
           priority: 'Normal',
@@ -1619,6 +1689,8 @@ function NewLeadModal({ onClose, onCreated, allLeads }) {
         </div>
         <div style={{ padding: '22px 26px', display: 'grid', gap: 14 }}>
           {err && <div style={{ background: '#fef2f2', color: '#dc2626', padding: '10px 14px', borderRadius: 10, fontSize: 12 }}>{err}</div>}
+
+          <JDQuestion value={jd} onChange={setJd} totalAdults={Number(form.adults) + Number(form.children)} destination={form.destination} />
 
           {/* Package template dropdown — quick-start for common quotes */}
           <div>
@@ -1691,7 +1763,7 @@ function NewLeadModal({ onClose, onCreated, allLeads }) {
               </select>
             </div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+          {!jdYes && <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <div>
               <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Adults</div>
               <input type="number" min="1" value={form.adults} onChange={set('adults')} style={inputStyle} />
@@ -1700,7 +1772,7 @@ function NewLeadModal({ onClose, onCreated, allLeads }) {
               <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Children</div>
               <input type="number" min="0" value={form.children} onChange={set('children')} style={inputStyle} />
             </div>
-          </div>
+          </div>}
           <div>
             <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Notes</div>
             <textarea value={form.remarks} onChange={set('remarks')} rows={3} placeholder="Anything worth remembering…" style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }} />
@@ -3257,9 +3329,11 @@ function RoomAssignmentBlock({ hotel, deal, onUpdate }) {
   );
 }
 
-function PaxRatesFields({ form, setForm, deal }) {
+function PaxRatesFields({ form, setForm, deal, jdKind, jdVendor }) {
   const rates = form.paxRates || {};
-  const counts = { adult: n((deal || {}).adults), child: n((deal || {}).children), infant: n((deal || {}).infants) };
+  const draft = jdVendor || form;
+  const counts = _paxCountsFor(draft, deal, jdKind);
+  const jdNames = jdOn(deal) ? serviceGroupNames(draft, deal, jdKind) : null;
   const totalCost = PAX_RATE_TYPES.reduce((s, [k]) => s + (Number(rates[k + 'C']) || 0) * counts[k], 0);
   const totalSell = PAX_RATE_TYPES.reduce((s, [k]) => s + (Number(rates[k + 'S']) || 0) * counts[k], 0);
 
@@ -3285,6 +3359,7 @@ function PaxRatesFields({ form, setForm, deal }) {
         />
         Use per-traveller rates (auto-fills total cost/sell above)
       </label>
+      {jdNames && <div style={{ fontSize: 11, color: '#334e82', margin: '6px 0' }}>Joining Direct: ye service <b>{jdNames.join(', ')}</b> ki hai. Badalna ho to save karke Joining Direct panel mein group chuno.</div>}
       {form.paxPricing && (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr 1fr 60px', gap: 10, alignItems: 'center' }}>
@@ -3363,6 +3438,7 @@ const AIX_SYS = {
   land: 'You extract land package / itinerary details for a travel agency CRM. From the given image(s)/text (DMC quotes, itinerary PDFs/screenshots, emails), output ONLY valid JSON, no markdown: {"vendorName":string,"costPrice":number|null,"itinerary":string}. itinerary must be day-wise plain text, each day starting on a new line as "Day 1: ...", "Day 2: ..." with full activity details preserved. costPrice = total land cost if visible.',
   cruise: 'You extract cruise booking details for a travel agency CRM. From the given image(s)/text (cruise line confirmations, booking screenshots, emails, quotes), output ONLY valid JSON, no markdown: {"vendorName":string,"shipName":string,"cruiseLine":string,"deckNumber":string,"cabinCategory":string,"cabinNumber":string,"portOfEmbarkation":string,"portOfDisembarkation":string,"checkIn":"YYYY-MM-DD","checkOut":"YYYY-MM-DD","costPrice":number|null,"itinerary":string}. cabinCategory must be one of: Inside Stateroom, Oceanview (Window), Oceanview (Porthole), Balcony, Veranda, Mini Suite, Suite, Grand Suite — pick the closest match. itinerary = port-by-port day-wise plan as plain text ("Day 1: Embarkation at Barcelona\\nDay 2: At Sea\\nDay 3: Marseille, France" etc). Missing fields = empty string or null.',
   flyer: 'You extract fare-sheet data from a travel B2B/consolidator marketing image for a travel agency to build its own branded fare sheet. Output ONLY valid JSON, no markdown, no explanation: {"title":string,"subtitle":string,"footerNote":string,"sections":[{"airlineName":string,"airlineCode":string,"route":string,"routeCodes":string,"flightNumber":string,"timing1":string,"timing2":string,"fares":[{"date":string,"price":number|null,"note":string}],"baggage":string,"allInclusiveNote":string}]}. RULES: (1) title = the main headline of the sheet if any (e.g. "EXCLUSIVE GCC FIXED DEPARTURES", "FLY TO CANADA") or empty. (2) subtitle = tagline shown near the title (e.g. "COMFORT. CONNECTION. MEMORIES.") or empty. (3) One "section" per distinct route/airline block on the sheet — a flyer often has several blocks. (4) airlineName = readable name as shown ("Air India", "Singapore Airlines", "Vietnam Airlines", "Emirates"); airlineCode = 2-letter IATA ("AI", "SQ", "VN", "EK"), or empty. (5) route = human string like "DELHI-DUBAI" or "DELHI - MELBOURNE"; routeCodes = codes like "DEL-DXB" or "DEL-SIN-MEL". (6) flightNumber = the flight number if printed, else empty. (7) timing1 = the first timings line, e.g. "DEL 11:45 - DXB 14:00"; timing2 = second timings line for connecting/return direction if present. (8) fares = every date+price row in order as printed. date = string exactly as printed ("30 SEP", "01,02,03,04 OCT", "17 NOV"). price = numeric INR value (17900 not "17,900") or null if not numeric. note = "FARE ON CALL" or similar text when there is no price, else empty. (9) baggage = baggage line for that block ("30KG + 7KG", "2PC + 7KG"), or empty. (10) allInclusiveNote = "ALL INCLUSIVE" or similar tag when present, else empty. (11) footerNote = footer disclaimer like "NON REFUNDABLE & NON CHANGEABLE" or empty. Never invent data. If unclear, leave empty. Extract every fare row visible.',
+  cab: 'You extract taxi / cab / private transfer booking details for a travel agency CRM. From the given image(s)/text (quotes, confirmations, driver messages), output ONLY valid JSON, no markdown: {"vendorName":string,"cabType":"Airport Pickup|Airport Drop|Intercity Transfer|Full Day Disposal|Half Day Disposal|Sightseeing|Self Drive|Other","vehicleType":string,"vehicles":number|null,"date":"YYYY-MM-DD","endDate":"YYYY-MM-DD","pickupTime":"HH:MM 24h","pickup":string,"drop":string,"driverName":string,"driverPhone":string,"vehicleNo":string,"confirmationNo":string,"costPrice":number|null,"currency":string}. endDate only if the cab is booked for more than one day. Missing = empty string or null. Never guess.',
   insurance: 'You extract travel insurance policy details for a travel agency CRM. From the given image(s)/text (policy documents, insurance certificates, screenshots, emails), output ONLY valid JSON, no markdown: {"vendorName":string,"policyNumber":string,"policyType":string,"coverageAmount":number|null,"premium":number|null,"startDate":"YYYY-MM-DD","endDate":"YYYY-MM-DD","coveredTravellers":number|null,"sumInsured":string,"costPrice":number|null}. policyType examples: Comprehensive Travel, Trip Cancellation, Medical Only, Baggage Loss, Adventure Sports Cover. premium = the amount charged. costPrice = same as premium if visible. Missing fields = empty string or null.',
 };
 
@@ -3628,11 +3704,45 @@ function pickFallbackCoverV2(deal) {
 // Standalone versions of the auto inclusions/exclusions generator, usable
 // both inside buildProposalHTMLV2 and in the Proposal Builder modal (to
 // pre-populate the editable textareas before the person has customized them).
+// ── Joining Direct: client-facing pieces for the PDFs ──
+const jdBadge = (v, deal, kind) => {
+  if (!jdOn(deal)) return '';
+  const { ids } = groupsFor(v, deal, kind);
+  if (ids.length === deal.jd.groups.length) return '';
+  return `<div style="display:inline-block;background:#eef3fc;color:#334e82;font-size:10.5px;font-weight:700;border-radius:20px;padding:4px 11px;margin:6px 0">👥 For ${escHtml(serviceGroupNames(v, deal, kind).join(', '))} · ${paxText(servicePax(v, deal, kind))}</div>`;
+};
+const jdFactsText = (deal) => deal.jd.groups.map((g) => `${g.name} (${paxText(g)}): ${g.arr === 'self' ? 'comes on own ticket' : 'flown in by us'}, with us from ${g.joinDate || '?'}${g.joinCity ? ' at ' + g.joinCity : ''} to ${g.leaveDate || '?'}${g.leaveCity ? ' from ' + g.leaveCity : ''}, ${g.dep === 'self' ? 'returns on own ticket' : 'flown back by us'}`).join('; ');
+const jdPriceTable = (deal, total, dark) => {
+  const { rows } = jdSplit(deal, total);
+  const c = dark ? ['#fff', '#dfe6f2', '#f0c842', 'rgba(255,255,255,.18)'] : ['#0d1b3e', '#5a6b8c', '#0d1b3e', '#e3eaf7'];
+  const inr = (x) => '₹' + Math.round(x).toLocaleString('en-IN');
+  return `<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:12px">${rows.map((r) => `
+    <tr style="border-top:1px solid ${c[3]}"><td style="padding:8px 0;color:${c[0]}"><b>${escHtml(r.group.name)}</b><div style="font-size:10.5px;color:${c[1]};margin-top:2px">${r.types.map((t) => `${t.count} ${t.type}${t.count > 1 ? (t.type === 'Child' ? 'ren' : 's') : ''}${t.count > 1 && t.sell ? ` (${inr(t.pp)} each)` : ''}`).join(', ')}</div></td>
+    <td style="padding:8px 0;text-align:right;color:${c[0]};font-weight:700">${inr(r.sell)}</td></tr>`).join('')}
+    <tr style="border-top:1px solid ${c[3]}"><td style="padding:9px 0 0;color:${c[2]};font-weight:800">Total for ${groupPax(sumPax(deal.jd.groups))} travellers</td><td style="padding:9px 0 0;text-align:right;color:${c[2]};font-weight:800;font-size:16px">${inr(rows.reduce((a, r) => a + r.sell, 0))}</td></tr></table>`;
+};
+const jdPlanHTML = (deal) => (!jdOn(deal) ? '' : `<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px">${deal.jd.groups.map((g) => {
+  const row = (k, v) => (v ? `<tr><td style="padding:4px 10px 4px 0;color:#6b7a99;vertical-align:top;white-space:nowrap">${k}</td><td style="padding:4px 0;color:#0d1b3e;font-weight:600">${escHtml(v)}</td></tr>` : '');
+  const stays = (deal.hotelVendors || []).filter((h) => (h.hotelName || h.city) && groupsFor(h, deal, 'hotel').ids.includes(g.id)).sort((a, b) => (a.checkIn || '').localeCompare(b.checkIn || '')).map((h) => `${h.hotelName || h.city} (${fmtDate(h.checkIn)} – ${fmtDate(h.checkOut)})`);
+  return `<div style="flex:1;min-width:250px;background:#fff;border:1px solid #e3eaf7;border-radius:14px;padding:14px 18px;page-break-inside:avoid">
+    <div style="font-size:14px;font-weight:800;color:#0d1b3e">${escHtml(g.name)}</div><div style="font-size:11.5px;color:#5a6b8c;margin-bottom:6px">${paxText(g)}</div>
+    <table style="font-size:12px;border-collapse:collapse">${row('Arrival', g.arr === 'self' ? 'Own ticket' : 'Flight by Voyage-Ed')}${row('Joins', [fmtDate(g.joinDate), g.joinCity].filter((x) => x && x !== '—').join(', '))}${row('Stays', [...new Set(stays)].join(', '))}${row('Leaves', [fmtDate(g.leaveDate), g.leaveCity].filter((x) => x && x !== '—').join(', '))}${row('Return', g.dep === 'self' ? 'Own ticket' : 'Flight by Voyage-Ed')}</table></div>`;
+}).join('')}</div>`);
+const cabListHTML = (deal, voucher) => (deal.cabVendors || []).map((c) => `
+  <div style="background:#fff;border:1px solid #e3eaf7;border-radius:14px;padding:14px 18px;margin-bottom:10px;page-break-inside:avoid">
+    <div style="font-size:14px;font-weight:800;color:#0d1b3e">🚕 ${escHtml(cabTitle(c))}</div>
+    ${cabRoute(c) ? `<div style="font-size:12.5px;color:#334e82;margin-top:4px;font-weight:600">${escHtml(cabRoute(c))}</div>` : ''}
+    ${cabWhen(c) ? `<div style="font-size:12px;color:#5a6b8c;margin-top:3px">${escHtml(cabWhen(c))}</div>` : ''}
+    ${voucher ? `<div style="font-size:12px;color:#33415e;margin-top:8px;line-height:1.7">Guests: <b>${paxText(servicePax(c, deal, 'cab'))}</b><br>Confirmation No.: <b>${escHtml(c.confirmationNo) || 'To be advised'}</b><br>Driver: <b>${escHtml([c.driverName, c.driverPhone].filter(Boolean).join(' · ')) || 'To be advised'}</b>${c.vehicleNo ? `<br>Vehicle No.: <b>${escHtml(c.vehicleNo)}</b>` : ''}${c.notes ? `<br>${escHtml(c.notes)}` : ''}</div>` : ''}
+    ${jdBadge(c, deal, 'cab')}
+  </div>`).join('');
+
 const autoIncTextForDealV2 = (deal) => {
   const visaIncluded = (deal.visaVendors || []).some((v) => (Number(v.sellingPrice) || 0) > 0 || (Number(v.costPrice) || 0) > 0);
   const L = [];
   if ((deal.flightVendors || []).some((f) => (f.sectors || []).concat(f.returnSectors || []).some((x) => x.from || x.to))) L.push('Flights as mentioned above');
   if ((deal.hotelVendors || []).some((h) => h.hotelName || h.city)) { L.push('Hotel stays with breakfast'); L.push('All transfers & sightseeing as per itinerary'); }
+  if ((deal.cabVendors || []).length) L.push('Private cab transfers as listed');
   if (visaIncluded) L.push('Visa fees & visa assistance');
   L.push('Dedicated trip manager on WhatsApp');
   L.push('All taxes included — no hidden charges');
@@ -3642,6 +3752,11 @@ const autoExcTextForDealV2 = (deal, visaIncludedOverride) => {
   const visaIncluded = visaIncludedOverride != null ? visaIncludedOverride : (deal.visaVendors || []).some((v) => (Number(v.sellingPrice) || 0) > 0 || (Number(v.costPrice) || 0) > 0);
   const L = ['Meals other than specified'];
   if (!visaIncluded) L.push('Visa fees (unless mentioned)');
+  if (jdOn(deal)) deal.jd.groups.forEach((g) => {
+    const own = [g.arr === 'self' ? 'arrival' : '', g.dep === 'self' ? 'return' : ''].filter(Boolean);
+    if (own.length) L.push(`${g.name}: ${own.join(' and ')} tickets (self-arranged)`);
+    if (g.arr === 'self' && g.joinDate) L.push(`${g.name}: any stay or services before ${fmtDate(g.joinDate)}`);
+  });
   L.push('Travel insurance & personal expenses');
   L.push('Anything not mentioned in inclusions');
   return L.join('\n');
@@ -3666,7 +3781,10 @@ function buildProposalHTMLV2(deal, opts) {
     t.enabled && (Number(t.totalPrice) > 0 || (t.hotels || []).some((h) => h.hotelName || h.photoUrl)));
   const pax = `${deal.adults || 0} Adults${Number(deal.children) > 0 ? `, ${deal.children} Children` : ''}${Number(deal.infants) > 0 ? `, ${deal.infants} Infants` : ''}`;
   const hotels = o.mode === 'flightsOnly' ? [] : (deal.hotelVendors || []).filter((h) => h.hotelName || h.city);
-  const nightsTotal = hotels.reduce((s, h) => s + (Number(h.nights) || 0), 0);
+  const isJD = jdOn(deal);
+  const nightsTotal = isJD
+    ? new Set(hotels.flatMap((h) => { const x = dayNo(h.checkIn), y = dayNo(h.checkOut); return x != null && y > x ? Array.from({ length: y - x }, (_, i) => x + i) : []; })).size
+    : hotels.reduce((s, h) => s + (Number(h.nights) || 0), 0);
   const flights = o.mode === 'withoutFlights' ? [] : (deal.flightVendors || []).filter((f) => (f.sectors || []).some((s) => s.from || s.to));
   const trains = (deal.trainVendors || []).filter((t) => (t.segments || []).some((s) => s.from || s.to));
   const ref = deal.dealNumber || ('VE' + String(Date.now()).slice(-6));
@@ -3962,6 +4080,7 @@ function buildProposalHTMLV2(deal, opts) {
     return `
     <div style="background:#fff;border:1px solid #e3eaf7;border-radius:16px;overflow:hidden;margin-bottom:16px;box-shadow:0 3px 14px rgba(13,27,62,.06)">
       <div style="background:linear-gradient(135deg,#0d1b3e,#1a3060);color:#fff;padding:10px 18px;font-size:12px;font-weight:700;letter-spacing:1px">✈️ FLIGHT · ${detectFlightTypeV2(f)}</div>
+      ${isJD ? `<div style="padding:4px 18px 0">${jdBadge(f, deal, 'flight')}</div>` : ''}
       ${visSecs.map((s) => sectorRowV2(s, f)).join('')}
       ${visRets.map((s) => `<div style="background:#f8fafd;font-size:10px;color:#7d8bab;padding:4px 18px;font-weight:700;letter-spacing:1px">RETURN</div>` + sectorRowV2(s, f)).join('')}
       ${noTimes ? `<div style="background:#fdf9ee;font-size:10px;color:#8a6d1a;padding:7px 18px">🕐 Exact departure &amp; arrival timings will be confirmed on your final ticket.</div>` : ''}
@@ -4016,6 +4135,7 @@ function buildProposalHTMLV2(deal, opts) {
           <div style="font-size:10px;letter-spacing:2px;color:#c9961a;font-weight:800">🏨 ${escHtml((h.city || '').toUpperCase())}${h.country ? ' · ' + escHtml(h.country.toUpperCase()) : ''}</div>
           <div style="font-size:18px;font-weight:800;color:#0d1b3e;margin:4px 0 2px">${escHtml(h.hotelName) || 'Hotel'}</div>
           <div style="font-size:12px;color:#5a6b8c">${escHtml(h._roomsSummary || h.roomCategory || '')} · ${escHtml(mealPlanLabel(h.mealPlan))}</div>
+          ${jdBadge(h, deal, 'hotel')}
           ${h.starRating ? `<div style="font-size:13px;color:#f0c842;margin-top:3px">${'★'.repeat(Number(h.starRating) || 0)}<span style="color:#c9ccd4">${'★'.repeat(Math.max(0, 5 - (Number(h.starRating) || 0)))}</span></div>` : ''}
         </div>
         <div style="text-align:right">
@@ -4051,6 +4171,7 @@ function buildProposalHTMLV2(deal, opts) {
           <div style="font-size:10px;letter-spacing:2px;color:#0d4f8b;font-weight:800">🚢 CRUISE${c.cruiseLine ? ' · ' + escHtml(c.cruiseLine.toUpperCase()) : ''}</div>
           <div style="font-size:18px;font-weight:800;color:#0d1b3e;margin:4px 0 2px">${escHtml(c.shipName || c.name || 'Cruise')}</div>
           <div style="font-size:12px;color:#5a6b8c">${escHtml(c.cabinCategory || '')}${c.deckNumber ? ' · Deck ' + escHtml(c.deckNumber) : ''}${c.cabinNumber ? ' · Cabin ' + escHtml(c.cabinNumber) : ''}</div>
+          ${jdBadge(c, deal, 'cruise')}
           ${(c.portOfEmbarkation || c.portOfDisembarkation) ? `<div style="font-size:12px;color:#334e82;margin-top:4px;font-weight:600">${escHtml(c.portOfEmbarkation || '?')} → ${escHtml(c.portOfDisembarkation || '?')}</div>` : ''}
         </div>
         <div style="text-align:right">
@@ -4064,6 +4185,8 @@ function buildProposalHTMLV2(deal, opts) {
       ${c.mapUrl ? `<img src="${escHtml(c.mapUrl)}" style="width:100%;height:auto;max-height:200px;object-fit:contain;background:#f4f7fc;border-radius:10px;margin-top:12px;display:block" onerror="this.style.display='none'"/>` : ''}
     </div>`;
   }).join('');
+
+  const cabBlocks = showH ? cabListHTML(deal, false) : '';
 
   const landBlocks = showH ? (function () {
     const allDays = allDayLines;
@@ -4211,9 +4334,9 @@ function buildProposalHTMLV2(deal, opts) {
         </div>
         <div style="padding:13px">${hs}</div>
         ${tot > 0 ? `<div style="padding:12px 13px;border-top:1px dashed #e3eaf7;text-align:center;background:#f8fafd">
-          <div style="font-size:9px;letter-spacing:1.5px;color:#c9961a;font-weight:800">PRICE PER PERSON</div>
+          ${isJD ? jdPriceTable(deal, tot, false) : `<div style="font-size:9px;letter-spacing:1.5px;color:#c9961a;font-weight:800">PRICE PER PERSON</div>
           <div style="font-size:23px;font-weight:800;color:#0d1b3e;margin:2px 0;font-family:Georgia,serif">₹${(pp || tot).toLocaleString('en-IN')}</div>
-          <div style="font-size:10.5px;color:#5a6b8c">Total ₹${tot.toLocaleString('en-IN')}${totalPax > 1 ? ' · ' + pax : ''}</div>
+          <div style="font-size:10.5px;color:#5a6b8c">Total ₹${tot.toLocaleString('en-IN')}${totalPax > 1 ? ' · ' + pax : ''}</div>`}
         </div>` : ''}
       </div>`;
     }).join('');
@@ -4246,7 +4369,7 @@ function buildProposalHTMLV2(deal, opts) {
   // through the Proposal Builder's Occupancy Pricing section. User can
   // still open the modal and override with custom numbers.
   // Industry heuristic: child without bed ≈ 60% of adult pp, infant ≈ 10%.
-  if (_occRows.length === 0 && sell > 0) {
+  if (_occRows.length === 0 && sell > 0 && !isJD) {
     const nA = Number(deal.adults) || 0;
     const nC = Number(deal.children) || 0;
     const nI = Number(deal.infants) || 0;
@@ -4292,7 +4415,18 @@ function buildProposalHTMLV2(deal, opts) {
       </table>
     </div>` : '';
 
-  const priceBlock = sell > 0 ? `
+  // Joining Direct: groups pay different amounts, so an average per-person
+  // price would be wrong for everyone. Show the total and each group's share.
+  const _jdPrice = isJD && !_useOcc;
+  const _jdTotal = _tierMin !== Infinity && !bookedTierOf(deal) ? _tierMin : sell;
+  const priceBlock = sell > 0 && _jdPrice ? `
+    <div style="background:linear-gradient(135deg,#0d1b3e,#1a3060);border-radius:18px;padding:26px 28px;color:#fff;margin:8px 0 18px">
+      <div style="font-size:11px;color:#f0c842;font-weight:800;margin-bottom:6px">${_jdTotal === sell ? 'Total package price' : 'Total package price, starting from'}</div>
+      <div style="font-size:34px;font-weight:800">₹${_jdTotal.toLocaleString('en-IN')}</div>
+      <div style="font-size:12px;opacity:.85;margin-top:4px">${pax}. Each group pays only for the flights, nights and services it uses.</div>
+      ${jdPriceTable(deal, _jdTotal, true)}
+      <div style="font-size:10px;opacity:.7;margin-top:12px">*Subject to availability at the time of booking. Prices may vary with currency fluctuation.</div>
+    </div>` : sell > 0 ? `
     <div style="background:linear-gradient(135deg,#0d1b3e,#1a3060);border-radius:18px;padding:26px 28px;color:#fff;margin:8px 0 18px">
       <div style="font-size:10px;letter-spacing:2px;color:#f0c842;font-weight:800;margin-bottom:6px">${_useOcc ? 'PACKAGE PRICE' : (_fromPP ? 'STARTING FROM · PER PERSON' : 'PRICE PER PERSON')}</div>
       <div style="font-size:34px;font-weight:800">₹${(_useOcc ? _occTotal : (_fromPP || _perPax || sell)).toLocaleString('en-IN')}<span style="font-size:13px;font-weight:600;opacity:.8"> /- ${_useOcc ? 'all inclusive · ' + pax : 'all inclusive'}</span></div>
@@ -4408,10 +4542,12 @@ function buildProposalHTMLV2(deal, opts) {
   // to an id= in the main render tree below (see sectionDividerV2 calls).
   const tocItems = [];
   tocItems.push(['toc-overview', '📋', 'Trip Overview &amp; Price']);
+  if (isJD) tocItems.push(['toc-groups', '👥', 'Who Joins When']);
   if (showF && flights.length) tocItems.push(['toc-flights', '✈️', 'Your Flights']);
   if (trains.length) tocItems.push(['toc-trains', '🚆', 'Your Trains']);
   if (_tiers.length || (showH && hotels.length)) tocItems.push(['toc-stays', '🏨', _tiers.length ? 'Choose Your Stay' : 'Your Stays']);
   if (cruiseBlocks) tocItems.push(['toc-cruise', '🚢', `Your Cruise${cruises.length > 1 ? 's' : ''}`]);
+  if (cabBlocks) tocItems.push(['toc-cabs', '🚕', 'Your Cabs']);
   if (landBlocks) tocItems.push(['toc-itinerary', '🗓️', 'Day-wise Journey']);
   tocItems.push(['toc-inclusions', '✅', 'Inclusions &amp; Exclusions']);
   tocItems.push(['toc-terms', '📋', 'Booking &amp; Cancellation Terms']);
@@ -4509,6 +4645,7 @@ a[href^="#"]:hover{background:#eef3fc}
     ${tocHTML}
     <div id="toc-overview" style="scroll-margin-top:12px"></div>
     ${priceBlock}
+    ${isJD ? sectionDividerV2('👥', 'Who Joins When', 'toc-groups') + jdPlanHTML(deal) : ''}
     ${highlightsHTML}
     ${whyVoyageEdHTML}
     ${buildRouteMapBlockV2(deal)}
@@ -4517,6 +4654,7 @@ a[href^="#"]:hover{background:#eef3fc}
     ${tierOptionsBlock}
     ${showH && hotels.length && !tierOptionsBlock ? `${sectionDividerV2('🏨', 'Your Stays', 'toc-stays')}${hotelBlocks}` : ''}
     ${cruiseBlocks ? `${sectionDividerV2('🚢', 'Your Cruise' + (cruises.length > 1 ? 's' : ''), 'toc-cruise')}${cruiseBlocks}` : ''}
+    ${cabBlocks ? `${sectionDividerV2('🚕', 'Your Cabs', 'toc-cabs')}${cabBlocks}` : ''}
     ${landBlocks ? `${sectionDividerV2('🗓️', 'Day-wise Journey', 'toc-itinerary')}${aiIntroText ? `<div style="background:linear-gradient(135deg,#fdf6e5,#fffdf6);border:1px dashed #c9961a;border-radius:12px;padding:16px 20px;margin-bottom:16px;font-family:Georgia,'Times New Roman',serif;font-size:13px;line-height:1.8;color:#5a4a1a;font-style:italic">${escHtml(aiIntroText)}</div>` : ''}${timelineHTML}${landBlocks}` : ''}
 
     ${sectionDividerV2('✅', 'Inclusions &amp; Exclusions', 'toc-inclusions')}
@@ -5017,9 +5155,9 @@ const opsChecklistForDeal = (deal) => {
 };
 
 function buildVouchersHTMLV2(deal, opts) {
-  const o = { hotel: true, land: true, flight: true, ...(opts || {}) };
+  const o = { hotel: true, land: true, flight: true, cab: true, ...(opts || {}) };
   const hotels = o.hotel ? (deal.hotelVendors || []).filter((h) => h.hotelName) : [];
-  const flights = o.flight ? (deal.flightVendors || []).flatMap((f) => [...(f.sectors || []), ...(f.returnSectors || [])].filter((s) => s.from || s.to).map((s) => ({ ...s, airline: s.airlineName || f.airlineName || f.name }))) : [];
+  const flights = o.flight ? (deal.flightVendors || []).flatMap((f) => [...(f.sectors || []), ...(f.returnSectors || [])].filter((s) => s.from || s.to).map((s) => ({ ...s, airline: s.airlineName || f.airlineName || f.name, _for: jdOn(deal) ? serviceGroupNames(f, deal, 'flight').join(', ') : '' }))) : [];
   // eslint-disable-next-line no-unused-vars
   const trains = (deal.trainVendors || []).flatMap((t) => [...(t.segments || []), ...(t.returnSegments || [])].filter((s) => s.from || s.to).map((s) => ({ ...s, trainName: t.name })));
   const ref = deal.dealNumber || 'VE-VOUCHER';
@@ -5027,6 +5165,14 @@ function buildVouchersHTMLV2(deal, opts) {
   const pax = `${deal.adults || 0} Adults${Number(deal.children) > 0 ? ', ' + deal.children + ' Children' : ''}`;
   const fmtD = (d) => { if (!d) return '—'; try { return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }); } catch { return d; } };
 
+  // Joining Direct: a voucher lists only the guests of the groups on that service.
+  const paxOn = (v, kind) => (jdOn(deal) ? paxText(servicePax(v, deal, kind)) : pax);
+  const guestsOn = (v, kind) => {
+    const all = (deal.travellers || []).filter((t) => !t.cancelled);
+    if (!jdOn(deal)) return deal.travellers || [];
+    const { ids } = groupsFor(v, deal, kind);
+    return ids.length === deal.jd.groups.length ? all : all.filter((t) => ids.includes(t.jdGroup));
+  };
   const hotelCards = hotels.map((h) => {
     const nights = (() => { let n = Number(h.nights); if (!n && h.checkIn && h.checkOut) { n = Math.round((new Date(h.checkOut) - new Date(h.checkIn)) / 86400000); } return n > 0 ? n : '—'; })();
     return `
@@ -5043,11 +5189,11 @@ function buildVouchersHTMLV2(deal, opts) {
           <tr><td style="padding:8px 0;color:#6b7a99">CHECK-IN</td><td style="padding:8px 0;font-weight:700;color:#0d1b3e">${fmtD(h.checkIn)}</td></tr>
           <tr><td style="padding:8px 0;color:#6b7a99">CHECK-OUT</td><td style="padding:8px 0;font-weight:700;color:#0d1b3e">${fmtD(h.checkOut)}</td></tr>
           <tr><td style="padding:8px 0;color:#6b7a99">NIGHTS</td><td style="padding:8px 0;font-weight:700;color:#0d1b3e">${nights}</td></tr>
-          <tr><td style="padding:8px 0;color:#6b7a99">GUESTS</td><td style="padding:8px 0;font-weight:700;color:#0d1b3e">${pax}</td></tr>
+          <tr><td style="padding:8px 0;color:#6b7a99">GUESTS</td><td style="padding:8px 0;font-weight:700;color:#0d1b3e">${paxOn(h, 'hotel')}</td></tr>
         </table>
         <div style="border-top:1px dashed #e3eaf7;margin-top:10px;padding-top:10px">
           <div style="font-size:9px;letter-spacing:2px;color:#c9961a;font-weight:800;margin-bottom:6px">GUEST NAMES</div>
-          <div style="font-size:13px;font-weight:600;color:#0d1b3e">${(deal.travellers || []).map((t) => escHtml([t.salutation, t.firstName, t.lastName].filter(Boolean).join(' ') || 'Guest')).join('<br>') || escHtml(guest)}</div>
+          <div style="font-size:13px;font-weight:600;color:#0d1b3e">${guestsOn(h, 'hotel').map((t) => escHtml([t.salutation, t.firstName, t.lastName].filter(Boolean).join(' ') || 'Guest')).join('<br>') || (jdOn(deal) ? escHtml(serviceGroupNames(h, deal, 'hotel').join(', ')) : escHtml(guest))}</div>
         </div>
         ${(h.voucherInclusions || h.voucherExclusions) ? `<div style="border-top:1px dashed #e3eaf7;margin-top:10px;padding-top:10px;display:flex;gap:16px;flex-wrap:wrap">
           ${h.voucherInclusions ? `<div style="flex:1;min-width:140px"><div style="font-size:9px;letter-spacing:2px;color:#15803d;font-weight:800;margin-bottom:6px">✅ INCLUDED</div><div style="font-size:11.5px;line-height:1.8;color:#33415e;white-space:pre-line">${escHtml(h.voucherInclusions)}</div></div>` : ''}
@@ -5068,7 +5214,7 @@ function buildVouchersHTMLV2(deal, opts) {
         <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:12px">
           <tr><td style="padding:8px 0;color:#6b7a99;width:160px">CONFIRMATION NO.</td><td style="padding:8px 0;font-weight:700;color:#0d1b3e">${escHtml(l.confirmationNo) || '<span style="color:#c9961a">To be advised</span>'}</td></tr>
           <tr><td style="padding:8px 0;color:#6b7a99">DESTINATION</td><td style="padding:8px 0;font-weight:700;color:#0d1b3e">${escHtml(destination(deal) || '—')}</td></tr>
-          <tr><td style="padding:8px 0;color:#6b7a99">GUESTS</td><td style="padding:8px 0;font-weight:700;color:#0d1b3e">${pax}</td></tr>
+          <tr><td style="padding:8px 0;color:#6b7a99">GUESTS</td><td style="padding:8px 0;font-weight:700;color:#0d1b3e">${paxOn(l, 'land')}</td></tr>
         </table>
         ${l.itinerary ? `<div style="border-top:1px dashed #e3eaf7;padding-top:12px"><div style="font-size:9px;letter-spacing:2px;color:#c9961a;font-weight:800;margin-bottom:8px">SERVICES INCLUDED</div><div style="font-size:12.5px;line-height:2;color:#33415e;white-space:pre-line">${escHtml(l.itinerary).replace(/^(Day\s*\d+)/gim, '<b style="color:#c9961a">$1</b>')}</div></div>` : ''}
         ${l.vendorTC ? `<div style="border-top:1px dashed #e3eaf7;margin-top:12px;padding-top:12px"><div style="font-size:9px;letter-spacing:2px;color:#c9961a;font-weight:800;margin-bottom:6px">VENDOR TERMS &amp; CONDITIONS</div><div style="font-size:11px;line-height:1.7;color:#5a6b8c;white-space:pre-line">${escHtml(l.vendorTC)}</div></div>` : ''}
@@ -5086,7 +5232,7 @@ function buildVouchersHTMLV2(deal, opts) {
       <div style="padding:16px 20px">
         <table style="width:100%;border-collapse:collapse;font-size:12px">
           <thead><tr style="background:#f4f6fb"><th style="padding:8px;text-align:left;color:#6b7a99">Route</th><th style="padding:8px;text-align:left;color:#6b7a99">Airline</th><th style="padding:8px;text-align:left;color:#6b7a99">Date</th><th style="padding:8px;text-align:left;color:#6b7a99">Dep → Arr</th></tr></thead>
-          <tbody>${flights.map((s) => `<tr><td style="padding:8px;border-top:1px solid #f0f2f7"><b>${escHtml(s.from)}</b> → <b>${escHtml(s.to)}</b></td><td style="padding:8px;border-top:1px solid #f0f2f7">${escHtml(s.airline || '')}</td><td style="padding:8px;border-top:1px solid #f0f2f7">${fmtD(s.date)}</td><td style="padding:8px;border-top:1px solid #f0f2f7">${escHtml(s.depTime || '')} → ${escHtml(s.arrTime || '')}</td></tr>`).join('')}</tbody>
+          <tbody>${flights.map((s) => `<tr><td style="padding:8px;border-top:1px solid #f0f2f7"><b>${escHtml(s.from)}</b> → <b>${escHtml(s.to)}</b></td><td style="padding:8px;border-top:1px solid #f0f2f7">${escHtml(s.airline || '')}${s._for ? `<div style="color:#6b7a99;font-size:10.5px">For ${escHtml(s._for)}</div>` : ''}</td><td style="padding:8px;border-top:1px solid #f0f2f7">${fmtD(s.date)}</td><td style="padding:8px;border-top:1px solid #f0f2f7">${escHtml(s.depTime || '')} → ${escHtml(s.arrTime || '')}</td></tr>`).join('')}</tbody>
         </table>
       </div>
     </div>` : '';
@@ -5145,6 +5291,7 @@ function buildVouchersHTMLV2(deal, opts) {
     <div style="font-size:12px;color:#5a6b8c;margin-top:6px">Booking Ref <b style="color:#0d1b3e">${escHtml(ref)}</b> · ${escHtml(guest)} · ${escHtml(destination(deal) || '')}</div>
   </div>
   ${hotelCards}
+  ${o.cab && (deal.cabVendors || []).length ? `<div style="font-size:14px;font-weight:800;color:#0d1b3e;margin-bottom:8px">Cab Vouchers</div>${cabListHTML(deal, true)}` : ''}
   ${landCards}
   ${flightRows}
   ${cancelHTML}
@@ -5255,7 +5402,7 @@ function buildCombinedProposalHTMLV2(deals) {
           <div>
             <div style="font-size:9px;letter-spacing:2px;color:#f0c842;font-weight:800">TOTAL PACKAGE</div>
             <div style="font-size:22px;font-weight:800;margin-top:2px">₹${dSell.toLocaleString('en-IN')}</div>
-            ${perPax ? `<div style="font-size:10.5px;opacity:.75">₹${perPax.toLocaleString('en-IN')} per person</div>` : ''}
+            ${perPax && !jdOn(d) ? `<div style="font-size:10.5px;opacity:.75">₹${perPax.toLocaleString('en-IN')} per person</div>` : ''}
           </div>
           <div style="text-align:right;font-size:10px;opacity:.75">${escHtml(paxStr)}</div>
         </div>` : ''}
@@ -5275,7 +5422,7 @@ function buildCombinedProposalHTMLV2(deals) {
     { label: 'Flights', get: (d) => String((d.flightVendors || []).filter((f) => (f.sectors || []).some((s) => s.from)).length || '–') },
     { label: 'Visa needed', get: (d) => (d.visaVendors || []).filter((v) => v.name).length ? 'Yes' : 'No' },
     { label: 'Total price', get: (d) => { const s = sellINR(d); return s > 0 ? '₹' + s.toLocaleString('en-IN') : 'On request'; } },
-    { label: 'Per person', get: (d) => { const s = sellINR(d); const p = (Number(d.adults) || 0) + (Number(d.children) || 0); return s > 0 && p > 0 ? '₹' + Math.round(s / p).toLocaleString('en-IN') : '–'; } },
+    { label: 'Per person', get: (d) => { if (jdOn(d)) return 'Group-wise'; const s = sellINR(d); const p = (Number(d.adults) || 0) + (Number(d.children) || 0); return s > 0 && p > 0 ? '₹' + Math.round(s / p).toLocaleString('en-IN') : '–'; } },
   ];
 
   const cmpTable = `<div style="overflow-x:auto;margin-bottom:22px">
@@ -5386,14 +5533,18 @@ function buildQuotationHTMLV2(deal, aiItinerary) {
   </div>
 
   <div style="background:linear-gradient(135deg,#0d1b3e,#1a3060);border-radius:14px;padding:20px 24px;color:#fff;margin-bottom:22px">
+    ${jdOn(deal) ? (() => { const t = _tiers.length && !bookedTierOf(deal) ? Math.min(..._tiers.map((x) => Number(x.totalPrice))) : sell; return `<div style="font-size:11px;color:#f0c842;font-weight:800">Indicative total price${t !== sell ? ', starting from' : ''}</div><div style="font-size:32px;font-weight:800;margin-top:4px">₹${t.toLocaleString('en-IN')}</div>${t > 0 ? jdPriceTable(deal, t, true) : ''}`; })() : `
     <div style="font-size:10px;letter-spacing:2px;color:#f0c842;font-weight:800">INDICATIVE PRICE${_tiers.length ? ' (starting from)' : ''}</div>
     <div style="font-size:32px;font-weight:800;margin-top:4px">₹${(_tiers.length ? Math.min(..._tiers.map((t) => pax > 0 ? Math.round(Number(t.totalPrice) / pax) : Number(t.totalPrice))) : perPax).toLocaleString('en-IN')}<span style="font-size:13px;opacity:.8"> /person (all inclusive)</span></div>
     ${sell > 0 && !_tiers.length ? `<div style="font-size:12px;opacity:.75;margin-top:4px">Total package ₹${sell.toLocaleString('en-IN')}</div>` : ''}
+    `}
   </div>
 
+  ${jdOn(deal) ? `<h3 style="color:#0d1b3e;margin:0 0 10px">👥 Who joins when</h3>${jdPlanHTML(deal)}` : ''}
   ${flights.length ? `<h3 style="color:#0d1b3e;margin:0 0 10px">✈️ Flights</h3><table style="width:100%;border-collapse:collapse;margin-bottom:18px"><thead><tr><th style="text-align:left;padding:8px;background:#f4f6fb;border:1px solid #e3eaf7">Route</th><th style="text-align:left;padding:8px;background:#f4f6fb;border:1px solid #e3eaf7">Airline</th><th style="text-align:left;padding:8px;background:#f4f6fb;border:1px solid #e3eaf7">Date & Time</th></tr></thead><tbody>${flightRows}</tbody></table>` : ''}
   ${hotelRows ? `<h3 style="color:#0d1b3e;margin:0 0 10px">🏨 Hotels</h3>${hotelRows}` : ''}
   ${cruiseRows ? `<h3 style="color:#0d1b3e;margin:0 0 10px">🚢 Cruise</h3>${cruiseRows}` : ''}
+  ${(deal.cabVendors || []).length ? `<h3 style="color:#0d1b3e;margin:0 0 10px">🚕 Cabs</h3>${cabListHTML(deal, false)}` : ''}
   ${tierCards}
   ${aiItinerary ? `<h3 style="color:#0d1b3e;margin:22px 0 10px">🗓️ Day-wise Itinerary</h3><div style="background:#f9fafc;border:1px solid #e3eaf7;border-radius:12px;padding:18px 20px;font-size:12.5px;line-height:1.8;white-space:pre-line;color:#33415e">${escHtml(aiItinerary)}</div>` : ''}
 
@@ -5784,6 +5935,8 @@ const VE_COMPANY = {
 // editable preview before generating) build the exact same default line
 // items — one source of truth, no risk of the preview and the PDF disagreeing.
 function buildInvoiceItemsV2(deal) {
+  // Joining Direct: each line shows only the pax who use that service.
+  const paxFor = (v, kind) => (jdOn(deal) ? groupPax(servicePax(v, deal, kind)) : pax) || '';
   const pax = (Number(deal.adults) || 0) + (Number(deal.children) || 0) + (Number(deal.infants) || 0);
   const fmtD = (d) => { if (!d) return ''; try { return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }); } catch { return d; } };
   const items = [];
@@ -5807,7 +5960,7 @@ function buildInvoiceItemsV2(deal) {
     const airline = secs.find((s) => s.airlineName)?.airlineName
                  || secs.find((s) => s.airlineCode)?.airlineCode
                  || 'Flight';
-    items.push({ seq, desc: `${airline} — ${routes}`, sub: dates || '', paxCount: pax || '', amount: toINR(f.sellingPrice, f.currency, f.exchangeRate) });
+    items.push({ seq, desc: `${airline} — ${routes}`, sub: dates || '', paxCount: paxFor(f, 'flight'), amount: toINR(f.sellingPrice, f.currency, f.exchangeRate) });
   });
   (deal.hotelVendors || []).forEach((h) => {
     if (!h.hotelName && !h.sellingPrice) return;
@@ -5816,7 +5969,7 @@ function buildInvoiceItemsV2(deal) {
     // Hotel description already uses h.hotelName (the hotel the guest
     // actually stays at — Smile Hotel Kanazawa, etc.) not the vendor
     // name, so this one was already safe.
-    items.push({ seq, desc: `${h.hotelName || 'Hotel'} — Hotel Stay`, sub: `${h.roomCategory || ''} · ${nights ? nights + ' Night' + (nights > 1 ? 's' : '') : ''} · ${fmtD(h.checkIn)} → ${fmtD(h.checkOut)}${h.confirmationNo ? ' · Ref: ' + h.confirmationNo : ''}`, paxCount: pax || '', amount: toINR(h.sellingPrice, h.currency, h.exchangeRate) });
+    items.push({ seq, desc: `${h.hotelName || 'Hotel'} — Hotel Stay`, sub: `${h.roomCategory || ''} · ${nights ? nights + ' Night' + (nights > 1 ? 's' : '') : ''} · ${fmtD(h.checkIn)} → ${fmtD(h.checkOut)}${h.confirmationNo ? ' · Ref: ' + h.confirmationNo : ''}`, paxCount: paxFor(h, 'hotel'), amount: toINR(h.sellingPrice, h.currency, h.exchangeRate) });
   });
   (deal.trainVendors || []).forEach((t) => {
     seq++;
@@ -5824,30 +5977,35 @@ function buildInvoiceItemsV2(deal) {
     // If a train name/number was captured, prefer that; else just
     // 'Rail Travel'.
     const trainLabel = t.trainName || t.trainNo ? [t.trainName, t.trainNo].filter(Boolean).join(' ') : 'Rail Travel';
-    items.push({ seq, desc: trainLabel.includes('Rail') ? trainLabel : `${trainLabel} — Rail Travel`, sub: '', paxCount: pax || '', amount: toINR(t.sellingPrice, t.currency, t.exchangeRate) });
+    items.push({ seq, desc: trainLabel.includes('Rail') ? trainLabel : `${trainLabel} — Rail Travel`, sub: '', paxCount: paxFor(t, 'train'), amount: toINR(t.sellingPrice, t.currency, t.exchangeRate) });
   });
   (deal.landVendors || []).forEach((l) => {
     seq++;
     // Drop l.name (the DMC) — show the destination the tour covers.
-    items.push({ seq, desc: `${destination(deal) || 'Destination'} — Tours & Transfers`, sub: '', paxCount: pax || '', amount: toINR(l.sellingPrice, l.currency, l.exchangeRate) });
+    items.push({ seq, desc: `${destination(deal) || 'Destination'} — Tours & Transfers`, sub: '', paxCount: paxFor(l, 'land'), amount: toINR(l.sellingPrice, l.currency, l.exchangeRate) });
   });
   (deal.visaVendors || []).forEach((v) => {
     seq++;
     // Drop v.name (the visa consultant/agency we route through).
     // Show the destination so the client sees what the fee is for.
-    items.push({ seq, desc: `${destination(deal) || 'Travel'} — Visa Services`, sub: v.visaStatus || '', paxCount: pax || '', amount: toINR(v.sellingPrice, v.currency, v.exchangeRate) });
+    items.push({ seq, desc: `${destination(deal) || 'Travel'} — Visa Services`, sub: v.visaStatus || '', paxCount: paxFor(v, 'visa'), amount: toINR(v.sellingPrice, v.currency, v.exchangeRate) });
   });
   (deal.cruiseVendors || []).forEach((c) => {
     seq++;
     // Ship name and cruise line are client-facing (they're on the
     // cruise ticket), so safe to show. No change.
-    items.push({ seq, desc: `${c.shipName || c.cruiseLine || 'Cruise'} — Cruise`, sub: `${c.cabinCategory || ''} · ${fmtD(c.checkIn)} → ${fmtD(c.checkOut)}`, paxCount: pax || '', amount: toINR(c.sellingPrice, c.currency, c.exchangeRate) });
+    items.push({ seq, desc: `${c.shipName || c.cruiseLine || 'Cruise'} — Cruise`, sub: `${c.cabinCategory || ''} · ${fmtD(c.checkIn)} → ${fmtD(c.checkOut)}`, paxCount: paxFor(c, 'cruise'), amount: toINR(c.sellingPrice, c.currency, c.exchangeRate) });
   });
   (deal.insuranceVendors || []).forEach((ins) => {
     seq++;
     // Drop ins.name — the insurer's brand is on the policy document
     // itself; on the invoice we just say 'Travel Insurance'.
-    items.push({ seq, desc: `Travel Insurance`, sub: ins.policyType || '', paxCount: pax || '', amount: toINR(ins.sellingPrice, ins.currency, ins.exchangeRate) });
+    items.push({ seq, desc: `Travel Insurance`, sub: ins.policyType || '', paxCount: paxFor(ins, 'insurance'), amount: toINR(ins.sellingPrice, ins.currency, ins.exchangeRate) });
+  });
+  (deal.cabVendors || []).forEach((c) => {
+    seq++;
+    // c.name is the cab supplier: not for client eyes.
+    items.push({ seq, desc: `${c.cabType || 'Cab'} — Private Transfer`, sub: [cabWhen(c), cabRoute(c)].filter(Boolean).join(' · '), paxCount: paxFor(c, 'cab'), amount: vendorSellINR(c, deal) });
   });
   (deal.pricingRows || []).forEach((pr) => {
     if (!pr.label && !pr.amount && !pr.sellingPrice) return;
@@ -6107,6 +6265,7 @@ function InvoiceModal({ deal, onClose }) {
       (deal.hotelVendors || []).length > 0 ||
       (deal.flightVendors || []).length > 0 ||
       (deal.landVendors || []).length > 0 ||
+      (deal.cabVendors || []).length > 0 ||
       (deal.trainVendors || []).length > 0 ||
       (deal.cruiseVendors || []).length > 0;
     if (hasVisa && !hasPackageSide) return 18;
@@ -6683,6 +6842,8 @@ async function generateFullItineraryV2(deal, vibe, onProgress) {
       flightsToday.length ? `Flight(s) today: ${flightsToday.join('; ')}` : '',
       hotel ? `Hotel tonight: ${hotel.hotelName} (${hotel.city || ''}, ${mealPlanLabel(hotel.mealPlan)}, room: ${hotel.roomCategory || 'Standard'})` : (isLastDay ? 'No hotel tonight — this is the departure/return day.' : 'No hotel change today (same as previous day).'),
       cruise ? `Cruise: ${cruise.shipName || cruise.cruiseLine || ''}` : '',
+      ...(deal.cabVendors || []).filter((c) => dateStr && c.date && dateStr >= c.date && dateStr <= (c.endDate || c.date)).map((c) => `Cab: ${cabTitle(c)} ${cabRoute(c)} ${c.pickupTime || ''}`),
+      jdOn(deal) && dateStr ? `Not everyone travels together. With us today: ${deal.jd.groups.filter((g) => g.joinDate && g.leaveDate && dateStr >= g.joinDate && dateStr <= g.leaveDate).map((g) => `${g.name} (${paxText(g)})${g.joinDate === dateStr ? ` JOINS today${g.joinCity ? ' at ' + g.joinCity : ''}${g.arr === 'self' ? ' on their own ticket' : ''}` : ''}${g.leaveDate === dateStr ? ' LEAVES today' : ''}`).join('; ') || 'nobody'}. Name the group whenever a service is only for some travellers.` : '',
       isFirstDay ? 'This is the FIRST day of the trip.' : '',
       isLastDay ? 'This is the LAST day of the trip — cover departure/checkout and the journey home.' : '',
       landText ? `Reference land-vendor itinerary notes (use only what's relevant to THIS specific day, ignore the rest):\n${landText}` : '',
@@ -6838,7 +6999,8 @@ function VouchersModal({ deal: initialDeal, onClose, onDealUpdated }) {
   const flights = (deal.flightVendors || []).some((f) => [...(f.sectors || []), ...(f.returnSectors || [])].some((s) => s.from || s.to));
   const hasCancelData = (Array.isArray(deal.cancellationRules) && deal.cancellationRules.length > 0) || String(deal.cancellationNotes || '').trim();
 
-  const [inc, setInc] = useState({ hotel: hotels.length > 0, land: land.length > 0, flight: flights, cancellation: !!hasCancelData });
+  const cabN = (deal.cabVendors || []).length;
+  const [inc, setInc] = useState({ hotel: hotels.length > 0, cab: cabN > 0, land: land.length > 0, flight: flights, cancellation: !!hasCancelData });
   const toggle = (k) => setInc((s) => ({ ...s, [k]: !s[k] }));
   const [editingHotel, setEditingHotel] = useState(null); // hotel id currently being edited
   const [savingHotel, setSavingHotel] = useState(false);
@@ -6856,7 +7018,9 @@ function VouchersModal({ deal: initialDeal, onClose, onDealUpdated }) {
     if (!l.meetingPoints) warnings.push(`Land voucher "${l.name || 'Tours & Transfers'}" — meeting point missing`);
     if (!l.confirmationNo) warnings.push(`Land voucher "${l.name || 'Tours & Transfers'}" — confirmation no. missing`);
   });
-  if (!hotels.length && !land.length && !flights) warnings.push('No hotel, land, or flight components found on this deal yet — voucher will be mostly empty.');
+  if (inc.cab) (deal.cabVendors || []).forEach((c) => { if (!c.driverPhone) warnings.push(`Cab "${cabTitle(c)}" — driver details missing, will show "To be advised"`); });
+  if (jdOn(deal) && (deal.travellers || []).some((t) => !t.cancelled && !deal.jd.groups.some((g) => g.id === t.jdGroup))) warnings.push('Joining Direct: kuch travellers ka group set nahi hai, unke naam group-wise hotel voucher pe nahi aayenge. Traveller edit karke group chuno.');
+  if (!hotels.length && !land.length && !flights && !cabN) warnings.push('No hotel, land, or flight components found on this deal yet — voucher will be mostly empty.');
 
   const saveHotelVoucherFields = async (hotelId, patch) => {
     const nextHotels = (deal.hotelVendors || []).map((h) => (h.id || h._id) === hotelId ? { ...h, ...patch } : h);
@@ -6914,6 +7078,10 @@ function VouchersModal({ deal: initialDeal, onClose, onDealUpdated }) {
             <label style={{ display: 'flex', gap: 8, alignItems: 'center', background: inc.hotel ? '#f0f5ff' : '#fff', border: '1px solid ' + (inc.hotel ? '#4169E1' : '#e3eaf7'), borderRadius: 8, padding: '9px 11px', cursor: 'pointer', fontSize: 12.5, fontWeight: 700, color: '#0f2350' }}>
               <input type="checkbox" checked={inc.hotel} onChange={() => toggle('hotel')} style={{ width: 15, height: 15, accentColor: '#4169E1' }} />
               🏨 Hotel Vouchers {hotels.length ? `(${hotels.length})` : '(none on this deal)'}
+            </label>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center', background: inc.cab ? '#f0f5ff' : '#fff', border: '1px solid ' + (inc.cab ? '#4169E1' : '#e3eaf7'), borderRadius: 8, padding: '9px 11px', cursor: 'pointer', fontSize: 12.5, fontWeight: 700, color: '#0f2350' }}>
+              <input type="checkbox" checked={inc.cab} onChange={() => toggle('cab')} style={{ width: 15, height: 15, accentColor: '#4169E1' }} />
+              🚕 Cab Vouchers {cabN ? `(${cabN})` : '(none on this deal)'}
             </label>
             <label style={{ display: 'flex', gap: 8, alignItems: 'center', background: inc.land ? '#f0f5ff' : '#fff', border: '1px solid ' + (inc.land ? '#4169E1' : '#e3eaf7'), borderRadius: 8, padding: '9px 11px', cursor: 'pointer', fontSize: 12.5, fontWeight: 700, color: '#0f2350' }}>
               <input type="checkbox" checked={inc.land} onChange={() => toggle('land')} style={{ width: 15, height: 15, accentColor: '#4169E1' }} />
@@ -7154,7 +7322,7 @@ function ProposalBuilderModal({ deal: initialDeal, allLeads, onClose, onDealUpda
     const w = window.open('', '_blank');
     if (!w) { window.veToast && window.veToast('Popup blocked', 'warning'); return; }
     const col = (X, tag, color) => {
-      const pp = X.adults > 0 && X.sell > 0 ? Math.round(X.sell / X.adults) : 0;
+      const pp = !jdOn(X.d) && X.adults > 0 && X.sell > 0 ? Math.round(X.sell / X.adults) : 0;
       const wa = 'https://wa.me/917009659048?text=' + encodeURIComponent('I, ' + (clientName(deal) || 'the Client') + ', would like to CONFIRM ' + tag + ' (' + (destination(X.d) || '') + ', Ref: ' + X.ref + ') as per the comparison proposal.');
       return `<div style="flex:1;min-width:270px;background:#fff;border:2px solid ${color};border-radius:18px;overflow:hidden;display:flex;flex-direction:column">
         <div style="background:${color};color:#fff;padding:10px 16px;font-size:12px;font-weight:800;letter-spacing:1.5px;text-align:center">${tag}</div>
@@ -7247,6 +7415,8 @@ function ProposalBuilderModal({ deal: initialDeal, allLeads, onClose, onDealUpda
         })),
         flights: flightSummary,
         hotels, visas, cruises, land,
+        cabs: (deal.cabVendors || []).map((c) => ({ type: c.cabType, date: c.date, route: cabRoute(c) })),
+        ...(jdOn(deal) ? { joiningDirect: jdFactsText(deal) + '. Self-arranged tickets and nights before joining are NOT missing components.' } : {}),
       };
 
       const res = await fetch(`${apiBase()}/api/chat`, {
@@ -8013,7 +8183,7 @@ function AddFlightModal({ deal, editing, onClose, onSaved }) {
         if (next.sellingPrice !== undefined) setSellingPrice(next.sellingPrice);
         if (next.exchangeRate !== undefined) setExchangeRate(next.exchangeRate);
       }} />
-      <PaxRatesFields form={{ paxPricing, paxRates, costPrice, sellingPrice }} deal={deal} setForm={(fn) => {
+      <PaxRatesFields jdKind="flight" jdVendor={{ id: editing && editing.id, sectors, returnSectors: flightType === 'return' ? returnSectors : [] }} form={{ paxPricing, paxRates, costPrice, sellingPrice }} deal={deal} setForm={(fn) => {
         const cur = { paxPricing, paxRates, costPrice, sellingPrice };
         const next = typeof fn === 'function' ? fn(cur) : fn;
         if (next.paxPricing !== undefined) setPaxPricing(next.paxPricing);
@@ -8250,7 +8420,7 @@ function AddTrainModal({ deal, editing, onClose, onSaved }) {
         if (next.sellingPrice !== undefined) setSellingPrice(next.sellingPrice);
         if (next.exchangeRate !== undefined) setExchangeRate(next.exchangeRate);
       }} />
-      <PaxRatesFields form={{ paxPricing, paxRates, costPrice, sellingPrice }} deal={deal} setForm={(fn) => {
+      <PaxRatesFields jdKind="train" jdVendor={{ id: editing && editing.id, segments, returnSegments: tripType === 'return' ? returnSegments : [] }} form={{ paxPricing, paxRates, costPrice, sellingPrice }} deal={deal} setForm={(fn) => {
         const cur = { paxPricing, paxRates, costPrice, sellingPrice };
         const next = typeof fn === 'function' ? fn(cur) : fn;
         if (next.paxPricing !== undefined) setPaxPricing(next.paxPricing);
@@ -8524,7 +8694,7 @@ function AddHotelModal({ deal, editing, onClose, onSaved }) {
         />
       </div>
       <CurrencyCostRow form={form} setForm={setForm} />
-      <PaxRatesFields form={form} setForm={setForm} deal={deal} />
+      <PaxRatesFields jdKind="hotel" jdVendor={{ ...form, id: editing && editing.id }} form={form} setForm={setForm} deal={deal} />
     </ModalShell>
   );
 }
@@ -8657,7 +8827,7 @@ function AddLandModal({ deal, editing, onClose, onSaved }) {
         />
       </div>
       <CurrencyCostRow form={form} setForm={setForm} />
-      <PaxRatesFields form={form} setForm={setForm} deal={deal} />
+      <PaxRatesFields jdKind="land" jdVendor={{ ...form, id: editing && editing.id }} form={form} setForm={setForm} deal={deal} />
       <div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
           <div className="v2-detail-field-label">📎 Attachments</div>
@@ -8770,7 +8940,7 @@ function AddCustomRowModal({ deal, editing, onClose, onSaved }) {
         <input value={form.vendorName} onChange={set('vendorName')} placeholder="Who supplies this service" style={inputStyle} />
       </div>
       <CurrencyCostRow form={form} setForm={setForm} />
-      <PaxRatesFields form={form} setForm={setForm} deal={deal} />
+      <PaxRatesFields jdKind="custom" jdVendor={{ ...form, id: editing && editing.id }} form={form} setForm={setForm} deal={deal} />
       <div>
         <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Notes (optional)</div>
         <input value={form.notes} onChange={set('notes')} placeholder="Any detail for internal reference" style={inputStyle} />
@@ -8848,7 +9018,7 @@ function AddVisaModal({ deal, editing, onClose, onSaved }) {
         <input value={form.vendorName} onChange={set('vendorName')} placeholder="e.g. VFS Global, BLS International" style={inputStyle} />
       </div>
       <CurrencyCostRow form={form} setForm={setForm} />
-      <PaxRatesFields form={form} setForm={setForm} deal={deal} />
+      <PaxRatesFields jdKind="visa" jdVendor={{ ...form, id: editing && editing.id }} form={form} setForm={setForm} deal={deal} />
     </ModalShell>
   );
 }
@@ -9122,7 +9292,7 @@ function AddCruiseModal({ deal, editing, onClose, onSaved }) {
         </div>
       </div>
       <CurrencyCostRow form={form} setForm={setForm} />
-      <PaxRatesFields form={form} setForm={setForm} deal={deal} />
+      <PaxRatesFields jdKind="cruise" jdVendor={{ ...form, id: editing && editing.id }} form={form} setForm={setForm} deal={deal} />
       <div>
         <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Port-by-Port Itinerary</div>
         <textarea value={form.itinerary} onChange={set('itinerary')} rows={4} placeholder="Day 1: Embarkation at Barcelona&#10;Day 2: At Sea&#10;Day 3: Marseille, France" style={{ ...inputStyle, resize: 'vertical' }} />
@@ -9223,6 +9393,113 @@ const INSURANCE_POLICY_TYPES = [
   'Comprehensive Travel', 'Trip Cancellation', 'Medical Only',
   'Baggage Loss', 'Adventure Sports Cover', 'Student Travel', 'Senior Citizen', 'Other',
 ];
+
+/* ─── Cabs / Taxi ─────────────────────────────────────────── */
+const CAB_TYPES = ['Airport Pickup', 'Airport Drop', 'Intercity Transfer', 'Full Day Disposal', 'Half Day Disposal', 'Sightseeing', 'Self Drive', 'Other'];
+const CAB_VEHICLES = ['Sedan (3 pax)', 'SUV (5-6 pax)', 'Innova / Crysta (6 pax)', 'Van (7-10 pax)', 'Tempo Traveller (12-17 pax)', 'Mini Coach (20-30 pax)', 'Coach (40+ pax)', 'Luxury Sedan', 'Luxury SUV'];
+const cabTitle = (c) => [c.cabType || 'Cab', c.vehicleType ? `${Number(c.vehicles) > 1 ? c.vehicles + ' × ' : ''}${c.vehicleType}` : ''].filter(Boolean).join(' · ');
+const cabRoute = (c) => [c.pickup, c.drop].filter(Boolean).join(' → ');
+const cabWhen = (c) => [c.date ? fmtDV2(c.date) + (c.endDate && c.endDate !== c.date ? ' to ' + fmtDV2(c.endDate) : '') : '', c.pickupTime].filter(Boolean).join(' · ');
+
+function AddCabModal({ deal, editing, onClose, onSaved }) {
+  const [form, setForm] = useState(() => {
+    const e = editing || {};
+    const str = (v) => (v != null ? String(v) : '');
+    return {
+      name: e.name || '', cabType: e.cabType || CAB_TYPES[0], vehicleType: e.vehicleType || '', vehicles: str(e.vehicles) || '1',
+      date: e.date || '', endDate: e.endDate || '', pickupTime: e.pickupTime || '', pickup: e.pickup || '', drop: e.drop || '',
+      driverName: e.driverName || '', driverPhone: e.driverPhone || '', vehicleNo: e.vehicleNo || '', confirmationNo: e.confirmationNo || '', notes: e.notes || '',
+      currency: e.currency || 'INR', costPrice: str(e.costPrice), sellingPrice: str(e.sellingPrice), exchangeRate: str(e.exchangeRate),
+      paxPricing: !!e.paxPricing, paxRates: e.paxRates || {},
+    };
+  });
+  const [extracting, setExtracting] = useState(false);
+  const [aiSummary, setAiSummary] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState('');
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  const processFiles = async (files) => {
+    if (!files.length) return;
+    setExtracting(true); setErr('');
+    try {
+      const j = await runAIExtract('cab', files);
+      setForm((f) => {
+        const next = { ...f, name: j.vendorName || f.name };
+        ['vehicleType', 'date', 'endDate', 'pickupTime', 'pickup', 'drop', 'driverName', 'driverPhone', 'vehicleNo', 'confirmationNo'].forEach((k) => { if (j[k]) next[k] = String(j[k]); });
+        if (CAB_TYPES.includes(j.cabType)) next.cabType = j.cabType;
+        if (j.vehicles) next.vehicles = String(j.vehicles);
+        if (CURRENCIES.includes(j.currency)) next.currency = j.currency;
+        if (j.costPrice != null) next.costPrice = String(j.costPrice);
+        return next;
+      });
+      setAiSummary('✓ Cab details extracted. Save karne se pehle check karo.');
+    } catch (ex) { setErr(ex.message || 'Could not read this file — try a clearer screenshot'); } finally { setExtracting(false); }
+  };
+
+  const submit = async () => {
+    if (!form.name.trim() && !form.pickup.trim() && !form.drop.trim()) { setErr('Vendor name ya pickup/drop daalo'); return; }
+    if (form.endDate && form.date && form.endDate < form.date) { setErr('End date start date se pehle hai'); return; }
+    if (form.currency !== 'INR' && !(Number(form.exchangeRate) > 0)) { setErr(`${form.currency} ka exchange rate daalo`); return; }
+    setSaving(true); setErr('');
+    try {
+      const fields = {
+        ...form, name: form.name.trim() || 'Cab', vehicles: Math.max(1, Number(form.vehicles) || 1),
+        costPrice: Number(form.costPrice) || 0, sellingPrice: Number(form.sellingPrice) || 0,
+        exchangeRate: form.currency === 'INR' ? 1 : Number(form.exchangeRate), paxRates: form.paxPricing ? form.paxRates : {},
+      };
+      const list = editing
+        ? (deal.cabVendors || []).map((c) => (c.id === editing.id ? { ...c, ...fields } : c))
+        : [...(deal.cabVendors || []), { id: 'cab_' + Date.now(), ...fields, payments: [] }];
+      const updated = await patchDeal(deal._id, { cabVendors: list });
+      window.veToast && window.veToast(editing ? 'Cab updated ✓' : 'Cab added ✓', 'success');
+      onSaved(updated);
+    } catch (e) { setErr('Could not save — check connection and try again.'); setSaving(false); }
+  };
+
+  const field = (k, label, props) => (
+    <div>
+      <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>{label}</div>
+      <input aria-label={label} value={form[k]} onChange={set(k)} style={inputStyle} {...(props || {})} />
+    </div>
+  );
+  const two = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 };
+  return (
+    <ModalShell title={editing ? '✎ Edit Cab / Taxi' : '+ Add Cab / Taxi'} onClose={onClose} onSubmit={submit} saving={saving} err={err} submitLabel={editing ? '✓ Save Changes' : '✓ Add'}>
+      <PasteZone hint="Click here, then paste (Ctrl+V) cab quote or booking screenshot" accept="image/*,.pdf" multiple onFiles={processFiles} extracting={extracting} summary={aiSummary} />
+      {field('name', 'Vendor / Cab Company', { placeholder: 'e.g. Savaari, local driver' })}
+      <div style={two}>
+        <div>
+          <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Service Type</div>
+          <select aria-label="Service Type" value={form.cabType} onChange={set('cabType')} style={inputStyle}>{CAB_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 64px', gap: 8 }}>
+          {field('vehicleType', 'Vehicle', { list: 'cab-vehicles', placeholder: 'e.g. SUV' })}
+          {field('vehicles', 'Qty', { type: 'number', min: 1 })}
+          <datalist id="cab-vehicles">{CAB_VEHICLES.map((v) => <option key={v} value={v} />)}</datalist>
+        </div>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+        {field('date', 'Date', { type: 'date' })}
+        {field('endDate', 'End Date', { type: 'date', title: 'Sirf multi-day cab ke liye' })}
+        {field('pickupTime', 'Pickup Time', { type: 'time' })}
+      </div>
+      <div style={two}>
+        {field('pickup', 'Pickup Point', { placeholder: 'e.g. Dubai Airport T3' })}
+        {field('drop', 'Drop Point', { placeholder: 'e.g. Atlantis, The Palm' })}
+      </div>
+      <CurrencyCostRow form={form} setForm={setForm} />
+      <PaxRatesFields jdKind="cab" jdVendor={{ ...form, id: editing && editing.id }} form={form} setForm={setForm} deal={deal} />
+      <div style={two}>
+        {field('driverName', 'Driver Name')}
+        {field('driverPhone', 'Driver Phone')}
+        {field('vehicleNo', 'Vehicle Number')}
+        {field('confirmationNo', 'Confirmation No.')}
+      </div>
+      {field('notes', 'Notes (client voucher pe dikhega)', { placeholder: 'e.g. Child seat, name board' })}
+    </ModalShell>
+  );
+}
 
 function AddInsuranceModal({ deal, editing, onClose, onSaved }) {
   const [form, setForm] = useState(() => editing ? {
@@ -9353,7 +9630,7 @@ function AddInsuranceModal({ deal, editing, onClose, onSaved }) {
         </div>
       </div>
       <CurrencyCostRow form={form} setForm={setForm} />
-      <PaxRatesFields form={form} setForm={setForm} deal={deal} />
+      <PaxRatesFields jdKind="insurance" jdVendor={{ ...form, id: editing && editing.id }} form={form} setForm={setForm} deal={deal} />
       <div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
           <div className="v2-detail-field-label">📎 Attachments</div>
@@ -9810,6 +10087,7 @@ function AddCancellationModal({ deal, onClose, onSaved }) {
     (deal.landVendors || []).forEach((v) => list.push({ kind: 'land', id: v.id, label: `🗺 ${v.name || 'Land Package'}`, paxPricing: v.paxPricing, paxRates: v.paxRates, currency: v.currency, exchangeRate: v.exchangeRate }));
     (deal.cruiseVendors || []).forEach((v) => list.push({ kind: 'cruise', id: v.id, label: `🚢 ${v.shipName || v.cruiseLine || 'Cruise'}`, paxPricing: v.paxPricing, paxRates: v.paxRates, currency: v.currency, exchangeRate: v.exchangeRate }));
     (deal.insuranceVendors || []).forEach((v) => list.push({ kind: 'insurance', id: v.id, label: `🛡 ${v.name || 'Insurance'}`, paxPricing: v.paxPricing, paxRates: v.paxRates, currency: v.currency, exchangeRate: v.exchangeRate }));
+    (deal.cabVendors || []).forEach((v) => list.push({ kind: 'cab', id: v.id, label: `🚕 ${cabTitle(v)}`, paxPricing: v.paxPricing, paxRates: v.paxRates, currency: v.currency, exchangeRate: v.exchangeRate }));
 
     return list;
   }, [deal]);
@@ -10145,12 +10423,13 @@ function AddTravellerModal({ deal, editing, onClose, onSaved }) {
     emergencyContactRelation: editing.emergencyContactRelation || '',
     dietaryPreference: editing.dietaryPreference || '',
     medicalNotes: editing.medicalNotes || '',
+    jdGroup: editing.jdGroup || '',
   } : {
     firstName: '', lastName: '', salutation: 'Mr', type: 'Adult', dob: '',
     idType: 'Passport', passportNo: '', passportIssue: '', passportExpiry: '', nationality: 'Indian',
     passportPhoto: '', documents: [],
     emergencyContactName: '', emergencyContactPhone: '', emergencyContactRelation: '',
-    dietaryPreference: '', medicalNotes: '',
+    dietaryPreference: '', medicalNotes: '', jdGroup: '',
   });
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
@@ -10236,6 +10515,15 @@ function AddTravellerModal({ deal, editing, onClose, onSaved }) {
             <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Expiry Date</div>
             <input type="date" value={form.passportExpiry} onChange={set('passportExpiry')} style={inputStyle} />
           </div>
+        </div>
+      )}
+      {jdOn(deal) && (
+        <div>
+          <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Joining Direct Group</div>
+          <select aria-label="Joining Direct Group" value={form.jdGroup} onChange={set('jdGroup')} style={inputStyle}>
+            <option value="">Group chuno</option>
+            {deal.jd.groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+          </select>
         </div>
       )}
       <div>
@@ -11190,9 +11478,9 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
   // the ACTIVE quote's fields at the deal root — as it always did.
   const [deal, setDeal] = useState(() => {
     const quotes = bootstrapQuotes(initialDeal);
-    return liftQuoteToDeal({ ...initialDeal, quotes }, quotes[0]);
+    return { ...initialDeal, quotes };
   });
-  const [activeQuoteIdx, setActiveQuoteIdx] = useState(0);
+  const [activeQuoteIdx, setActiveQuoteIdx] = useState(() => activeQuoteIndexOf(initialDeal));
   const [switchingQuote, setSwitchingQuote] = useState(false);
   const [renameQuoteIdx, setRenameQuoteIdx] = useState(null);
   const [renameQuoteVal, setRenameQuoteVal] = useState('');
@@ -11273,7 +11561,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
     try {
       const snappedQuotes = await syncActiveQuoteSnapshot();
       const target = snappedQuotes[newIdx];
-      const nextTopLevel = extractQuoteFields(target);
+      const nextTopLevel = { ...quoteTopLevel(target), activeQuoteId: target.id };
       const payload = { quotes: snappedQuotes, ...nextTopLevel };
       const saved = await patchDeal(deal._id, payload);
       setDeal(liftQuoteToDeal({ ...saved }, saved.quotes[newIdx]));
@@ -11299,7 +11587,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
       const newQuote = makeEmptyQuote(label);
       const nextQuotes = [...snappedQuotes, newQuote];
       const newIdx = nextQuotes.length - 1;
-      const nextTopLevel = extractQuoteFields(newQuote);
+      const nextTopLevel = { ...quoteTopLevel(newQuote), activeQuoteId: newQuote.id };
       const payload = { quotes: nextQuotes, ...nextTopLevel };
       const saved = await patchDeal(deal._id, payload);
       setDeal(liftQuoteToDeal({ ...saved }, saved.quotes[newIdx]));
@@ -11328,7 +11616,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
       if (idx === activeQuoteIdx) newActiveIdx = Math.max(0, idx - 1);
       else if (idx < activeQuoteIdx) newActiveIdx = activeQuoteIdx - 1;
       const target = nextQuotes[newActiveIdx];
-      const nextTopLevel = extractQuoteFields(target);
+      const nextTopLevel = { ...quoteTopLevel(target), activeQuoteId: target.id };
       const payload = { quotes: nextQuotes, ...nextTopLevel };
       const saved = await patchDeal(deal._id, payload);
       setDeal(liftQuoteToDeal({ ...saved }, saved.quotes[newActiveIdx]));
@@ -11434,6 +11722,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
       land: isEdit ? 'Land package updated' : 'Land package added',
       cruise: isEdit ? 'Cruise updated' : 'Cruise added',
       insurance: isEdit ? 'Insurance updated' : 'Insurance added',
+      cab: isEdit ? 'Cab updated' : 'Cab added',
       payment: 'Payment recorded',
       refund: 'Refund recorded',
       scanTraveller: 'Traveller(s) scanned from passport/ID',
@@ -11879,6 +12168,9 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
         visaVendors: (src.visaVendors || []).map((v) => cloneVendor(v, 'vs')),
         cruiseVendors: (src.cruiseVendors || []).map((v) => cloneVendor(v, 'cr')),
         insuranceVendors: (src.insuranceVendors || []).map((v) => cloneVendor(v, 'is')),
+        cabVendors: (src.cabVendors || []).map((v) => cloneVendor(v, 'cab')),
+        // Groups copy over; manual service choices don't, since vendors get new ids.
+        jd: src.jd ? { ...src.jd, map: {} } : null,
         // Deal-level pricing / display — copied. pricingRows now carries its
         // own vendor + payments[] per row (see Custom Pricing Rows below), so
         // it gets the same fresh-id + reset-payments treatment as the other
@@ -12026,6 +12318,7 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
     return `mailto:${deal.email}?subject=${subject}`;
   };
 
+  const jdValue = useMemo(() => jdValueFor(deal), [deal]);
   const sell = sellINR(deal);
   const cost = costINR(deal);
   const paid = paidINR(deal);
@@ -12047,6 +12340,7 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
   const visas = deal.visaVendors || [];
   const cruises = deal.cruiseVendors || [];
   const insurances = deal.insuranceVendors || [];
+  const cabs = deal.cabVendors || [];
   const payments = deal.clientPayments || [];
   const refunds = deal.refunds || [];
   const travellers = deal.travellers || [];
@@ -12066,7 +12360,8 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
         `Profit: ₹${profit} (${marginPct}% margin)`,
         `Client paid so far: ₹${paid}`,
         `Balance due: ₹${balance}`,
-        `Components: ${flights.length} flight(s), ${trains.length} train(s), ${hotels.length} hotel(s), ${visas.length} visa(s), ${landPackages.length} land package(s)`,
+        `Components: ${flights.length} flight(s), ${trains.length} train(s), ${hotels.length} hotel(s), ${visas.length} visa(s), ${cabs.length} cab(s), ${landPackages.length} land package(s)`,
+        ...(jdOn(deal) ? ['Joining Direct trip: ' + jdFactsText(deal)] : []),
         `Travellers on file: ${travellers.length}`,
       ].join('\n');
       const res = await fetch(`${apiBase()}/api/chat`, {
@@ -12302,7 +12597,7 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
                         // Build a deal-like object for THIS quote (even if it's not active)
                         const quoteAsDeal = isActive
                           ? deal
-                          : { ...deal, ...extractQuoteFields(q) };
+                          : { ...deal, ...quoteTopLevel(q) };
                         const w = window.open('', '_blank');
                         if (!w) { window.veToast && window.veToast('Popup blocked', 'warning'); return; }
                         try { w.document.write(buildQuotationHTMLV2(quoteAsDeal, quoteAsDeal.aiItineraryText || null)); w.document.close(); }
@@ -12363,6 +12658,13 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
           </div>
         )}
       </div>
+
+      <JDPanel key={(quotes[activeQuoteIdx] || {}).id} deal={deal} valueOf={jdValue} sell={sell} onSave={async (jd, msg) => {
+        const updated = await patchDeal(deal._id, { ...jdPatch(deal, jd), auditLog: [...(deal.auditLog || []), logEntry(msg)] });
+        setDeal(updated);
+        onDealUpdated && onDealUpdated(updated);
+        window.veToast && window.veToast('Joining Direct saved ✓', 'success');
+      }} />
 
       {/* Finance ribbon */}
       <div className="v2-finance-ribbon">
@@ -12683,9 +12985,9 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
                   <div>
                     <div className="v2-client-field-label" style={{ marginBottom: 6 }}>Pax (Adults / Children / Infants)</div>
                     <div style={{ display: 'flex', gap: 8 }}>
-                      <input type="number" value={clientForm.adults} onChange={(e) => setClientForm((f) => ({ ...f, adults: e.target.value }))} placeholder="Adults" style={{ ...inputStyle, flex: 1, padding: '6px 8px' }} />
-                      <input type="number" value={clientForm.children} onChange={(e) => setClientForm((f) => ({ ...f, children: e.target.value }))} placeholder="Child" style={{ ...inputStyle, flex: 1, padding: '6px 8px' }} />
-                      <input type="number" value={clientForm.infants} onChange={(e) => setClientForm((f) => ({ ...f, infants: e.target.value }))} placeholder="Infant" style={{ ...inputStyle, flex: 1, padding: '6px 8px' }} />
+                      <input type="number" disabled={jdOn(deal)} title={jdOn(deal) ? 'Joining Direct on hai: pax Edit groups se badlo' : ''} value={clientForm.adults} onChange={(e) => setClientForm((f) => ({ ...f, adults: e.target.value }))} placeholder="Adults" style={{ ...inputStyle, flex: 1, padding: '6px 8px' }} />
+                      <input type="number" disabled={jdOn(deal)} title={jdOn(deal) ? 'Joining Direct on hai: pax Edit groups se badlo' : ''} value={clientForm.children} onChange={(e) => setClientForm((f) => ({ ...f, children: e.target.value }))} placeholder="Child" style={{ ...inputStyle, flex: 1, padding: '6px 8px' }} />
+                      <input type="number" disabled={jdOn(deal)} title={jdOn(deal) ? 'Joining Direct on hai: pax Edit groups se badlo' : ''} value={clientForm.infants} onChange={(e) => setClientForm((f) => ({ ...f, infants: e.target.value }))} placeholder="Infant" style={{ ...inputStyle, flex: 1, padding: '6px 8px' }} />
                     </div>
                   </div>
                   <div>
@@ -13188,6 +13490,58 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
             )}
           </div>
 
+          {/* Cabs / Taxi */}
+          <div className="v2-acc">
+            <div className="v2-acc-head">
+              <div className="v2-acc-icon">🚕</div>
+              <div className="v2-acc-title-block">
+                <h3 className="v2-acc-title">Cabs / Taxi</h3>
+                <div className="v2-acc-meta">{cabs.length ? `${cabs.length} booking${cabs.length > 1 ? 's' : ''}` : 'None added yet'}</div>
+              </div>
+              <div className="v2-acc-actions">
+                <button className="v2-acc-btn-primary" onClick={() => setModal('cab')}>+ Add Cab</button>
+              </div>
+            </div>
+            {cabs.length > 0 && (
+              <div className="v2-acc-body">
+                {cabs.map((c, i) => {
+                  const cCost = vendorCostINR(c, deal), cSell = vendorSellINR(c, deal), cPaid = sumBy(c.payments, 'amount');
+                  return (
+                    <div key={c.id || i} className="v2-hotel-card">
+                      <div className="v2-hotel-head">
+                        <div className="v2-hotel-code" style={{ background: '#b45309' }}>🚕</div>
+                        <div className="v2-hotel-info">
+                          <div className="v2-hotel-name">{cabTitle(c)}</div>
+                          {(cabRoute(c) || cabWhen(c)) && <div className="v2-hotel-meta">{[cabWhen(c), cabRoute(c)].filter(Boolean).join(' · ')}</div>}
+                          <div className="v2-hotel-meta">{[c.name, c.driverName && `Driver: ${c.driverName} ${c.driverPhone || ''}`, c.vehicleNo, c.confirmationNo && `Ref: ${c.confirmationNo}`].filter(Boolean).join(' · ')}</div>
+                        </div>
+                        <div className="v2-hotel-price">
+                          <div className="v2-hotel-price-val">{fmtINRFull(cSell)}</div>
+                        </div>
+                        <button onClick={() => { setEditingVendor(c); setModal('cab'); }} disabled={busy} title="Edit" style={{ background: 'none', border: 'none', color: '#6b7a99', cursor: 'pointer', fontSize: 14, marginLeft: 8, alignSelf: 'flex-start' }}>✎</button>
+                        <button onClick={() => deleteVendor('cabVendors', c.id, 'cab')} disabled={busy} title="Remove" style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', fontSize: 14, marginLeft: 4, alignSelf: 'flex-start' }}>✕</button>
+                      </div>
+                      {cCost > 0 && (
+                        <div className="v2-pay-bar">
+                          <div style={{ fontSize: 10, fontWeight: 700, color: '#6b7a99', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 4 }}>Vendor Payment</div>
+                          <div className="v2-pay-progress">
+                            <div className={`v2-pay-progress-fill ${cPaid >= cCost ? '' : 'amber'}`} style={{ width: `${Math.min(100, (cPaid / cCost) * 100)}%` }}></div>
+                          </div>
+                          <div className="v2-pay-row">
+                            <span>Paid to vendor: <b>{fmtINRFull(cPaid)}</b> / {fmtINRFull(cCost)}</span>
+                            <span className={`v2-pay-status ${cPaid >= cCost ? 'paid' : 'due'}`}>{cPaid >= cCost ? '✓ Fully Paid' : `${fmtINRFull(cCost - cPaid)} due`}</span>
+                            <button className="v2-acc-btn-sm" onClick={() => { setPayingVendor({ arrayKey: 'cabVendors', vendorId: c.id, label: c.name || 'Cab' }); setModal('payVendor'); }}>💸 Pay</button>
+                          </div>
+                        </div>
+                      )}
+                      <VendorPaymentHistory vendor={c} arrayKey="cabVendors" deal={deal} onDealUpdated={(updated) => { setDeal(updated); onDealUpdated && onDealUpdated(updated); }} />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* Land Package / Itinerary */}
           <div className="v2-acc">
             <div className="v2-acc-head">
@@ -13391,6 +13745,14 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
           )}
           {modal === 'land' && (
             <AddLandModal
+              deal={deal}
+              editing={editingVendor}
+              onClose={() => { setModal(null); setEditingVendor(null); }}
+              onSaved={handleSaved}
+            />
+          )}
+          {modal === 'cab' && (
+            <AddCabModal
               deal={deal}
               editing={editingVendor}
               onClose={() => { setModal(null); setEditingVendor(null); }}
@@ -14092,7 +14454,7 @@ function VendorsV2({ leads }) {
     const categories = [
       ['flightVendors', 'Flight'], ['hotelVendors', 'Hotel'], ['trainVendors', 'Train'],
       ['landVendors', 'Land'], ['visaVendors', 'Visa'],
-      ['cruiseVendors', 'Cruise'], ['insuranceVendors', 'Insurance'],
+      ['cruiseVendors', 'Cruise'], ['insuranceVendors', 'Insurance'], ['cabVendors', 'Cab'],
     ];
     leads.forEach((l) => {
       categories.forEach(([key, label]) => {
@@ -14536,6 +14898,7 @@ function AccountsV2({ leads, onDealClick }) {
         ...(d.visaVendors || []).map((v) => ({ ...v, _k: 'Visa', _n: v.name })),
         ...(d.cruiseVendors || []).map((v) => ({ ...v, _k: 'Cruise', _n: v.shipName || v.name })),
         ...(d.insuranceVendors || []).map((v) => ({ ...v, _k: 'Insurance', _n: v.name })),
+        ...(d.cabVendors || []).map((v) => ({ ...v, _k: 'Cab', _n: v.name })),
         ...(d.pricingRows || []).map(normalizePricingRow).map((v) => ({ ...v, _k: 'Custom', _n: v.vendorName || v.label })),
       ];
       vs.forEach((v) => {
@@ -15135,6 +15498,7 @@ function DetailedReport({ leads }) {
       'Visa Vendors', 'Visa CP', 'Visa SP', 'Visa Paid', 'Visa Due',
       'Cruise Vendors', 'Cruise CP', 'Cruise SP', 'Cruise Paid', 'Cruise Due',
       'Insurance Vendors', 'Insurance CP', 'Insurance SP', 'Insurance Paid', 'Insurance Due',
+      'Cab Vendors', 'Cab CP', 'Cab SP', 'Cab Paid', 'Cab Due',
       'Total Sale (TTV)', 'Refunded', 'Net Sale', 'Total Cost', 'GPM', 'GST Mode', 'GST', 'Net Profit',
       'Client Paid', 'Client Balance Due', 'Vendor Total Paid', 'Vendor Total Due',
       'Travellers', 'Remarks',
@@ -15150,7 +15514,7 @@ function DetailedReport({ leads }) {
         destination(d), n(d.adults), n(d.children), n(d.infants), n(d.adults) + n(d.children) + n(d.infants),
         ...vendorCols(d, 'flightVendors'), ...vendorCols(d, 'hotelVendors'), ...vendorCols(d, 'landVendors'),
         ...vendorCols(d, 'trainVendors'), ...vendorCols(d, 'visaVendors'), ...vendorCols(d, 'cruiseVendors'),
-        ...vendorCols(d, 'insuranceVendors'),
+        ...vendorCols(d, 'insuranceVendors'), ...vendorCols(d, 'cabVendors'),
         sellINR(d), refundedINR(d), netSellINR(d), vCost, profitINR(d), d.gstMode || 'profit', Math.round(gstINR(d)), Math.round(profitINR(d) - gstINR(d)),
         paidINR(d), Math.max(0, netSellINR(d) - paidINR(d)), vPaid, Math.max(0, vCost - vPaid),
         (d.travellers || []).map((t) => [t.salutation, t.firstName, t.lastName].filter(Boolean).join(' ')).join(' | '),
