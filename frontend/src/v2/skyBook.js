@@ -30,10 +30,18 @@ export const SKY_CSS = `
 .cov .shade{position:absolute;left:-1mm;right:-1mm;bottom:-1.5mm;height:60%}
 .gl{position:absolute;left:18mm;right:36mm;bottom:14mm;color:#fff}
 .gl h2{font-size:25pt;margin-bottom:5mm}
-.gl .glance{border-color:rgba(255,255,255,.35);margin-bottom:7mm}.gl .glance div{color:#b9c6de;padding:3.5mm 2mm 3.5mm 0}.gl .glance b{color:#e9c987}
+.gl .glance{border-color:rgba(255,255,255,.35);margin-bottom:7mm}.gl .glance div{color:#b9c6de;padding:3.5mm 2mm 3.5mm 0}.gl .glance b{color:#e9c987;font:400 27pt/1.1 'Bodoni Moda','Figtree',Georgia,serif}
 .gl .toc{margin-bottom:7mm;column-gap:9mm}.gl .toc a{color:#fff;border-color:rgba(255,255,255,.2);padding:1.7mm 0;font-size:9.8pt}
 .gl .price{margin:0;padding:5mm 0 0;background:none;border-top:.8pt solid #e9c987;font-size:10.4pt}
 .gl .price .big{font-size:30pt;color:#e9c987;margin-top:.5mm}.gl .price table{margin-top:3.5mm}.gl .price td{padding:2mm 0}.gl .price td .muted{display:inline;margin-left:3mm}
+.fare{border-top:.8pt solid #e9c987;padding-top:6mm;color:#b9c6de;font-size:9.8pt;line-height:1.4}
+.amt{font-family:'Bodoni Moda','Figtree',Georgia,serif;white-space:nowrap;color:#fff}.amt i{font:300 .56em/1 Figtree,sans-serif;vertical-align:.42em;margin-right:.1em}
+.fare .lead{display:flex;justify-content:space-between;align-items:flex-end;gap:8mm}.fare .lead>div:first-child{max-width:58mm;text-wrap:balance}.fare .lead h3{color:#fff;font-size:17pt;line-height:1.15;margin-bottom:1.5mm}
+.fare .hero{font-size:56pt;line-height:.86;letter-spacing:-.7pt}.fare .hero .amt{color:#f0d08a}
+.fare .cols{display:flex;margin-top:7mm;border-top:.5pt solid rgba(255,255,255,.28)}.fare .cols>div{flex:1;padding:4mm 5mm 0}.fare .cols>div:first-child{padding-left:0}.fare .cols>div+div{border-left:.5pt solid rgba(255,255,255,.28)}
+.fare .cols h3{font-size:12.5pt;color:#e9c987}.fare .sum{font-size:25pt;line-height:1.15;letter-spacing:-.4pt;margin:.5mm 0 .8mm}
+.fare table{margin-top:5mm}.fare td{padding:1.7mm 0;border-top:.5pt solid rgba(255,255,255,.24);color:#fff;vertical-align:baseline}.fare td span:not(.amt){color:#b9c6de;margin-left:3mm;font-size:9pt}.fare td:last-child{text-align:right;font-size:15pt;line-height:1.1}.fare td .amt i,.fare .sum .amt i{font-size:.66em;font-weight:400;vertical-align:.22em}
+.fare .fine{font-size:8pt;margin-top:4.5mm;color:#93a2c0}
 .gl .long .toc{columns:3;column-gap:6mm}.gl .long .glance{margin-bottom:5mm}.gl .long .toc{margin-bottom:5mm}.gl .long .toc a{font-size:9pt}
 .sky-cap{position:absolute;left:18mm;top:18mm;width:112mm;color:#fff;font:400 20pt/1.18 'Bodoni Moda','Figtree',Georgia,serif}
 .sky-cap span{display:block;font:400 9.8pt/1.45 Figtree,sans-serif;color:#b9c6de;margin-top:2.5mm}
@@ -174,7 +182,7 @@ export function skyPages({ p, plan, stays, place, nights, esc, plural, dateOf })
       <div class="f"><div>${esc(p.deal.travelDates) || 'Dates to be confirmed'}</div>${nights ? `<div>${plural(nights, 'night')}</div>` : ''}<div>${p.paxLine}</div></div></div></header>`;
   // Page two: the real sky of the first night above the trip in numbers.
   const night = (inner) => `<section class="full" style="background:${NIGHT.land[3]}">${page(`${skyRect(NIGHT, 'sk-c', 200)}${view.svg}<g class="ground">${land(homeKind, NIGHT, `${place}c`, 118)}<rect x="-1" y="161" width="212" height="260" fill="${NIGHT.land[3]}"/></g>${rails(-2)}`)}
-    ${real ? `<div class="sky-cap">The stars waiting for you in ${esc(g0.name)}<span>Look ${view.dir} at 9 pm on ${long(start)}, your first night, and this is the sky above you.</span></div>` : ''}<div class="gl"><div${/<tr>/.test(inner) ? ' class="long"' : ''}>${inner}</div></div></section>`;
+    ${real ? `<div class="sky-cap">The stars waiting for you in ${esc(g0.name)}<span>Look ${view.dir} at 9 pm on ${long(start)}, your first night, and this is the sky above you.</span></div>` : ''}<div class="gl"><div${/class="fare"/.test(inner) ? ' class="long"' : ''}>${inner}</div></div></section>`;
   const route = (map, flightsHTML, legCount) => {
     const foot = flightsHTML ? 34 + legCount * 31 : 0, h = 297 - foot + 8;
     const url = map.url.replace(/width=\d+&height=\d+/, `width=700&height=${Math.round((700 * h) / 210)}`);

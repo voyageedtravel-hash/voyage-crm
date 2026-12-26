@@ -138,7 +138,15 @@ export function buildSignatureProposal(p) {
   const legCount = [...flights, ...trains].reduce((n, f) => n + f.legs.length, 0);
   const glance = [[nights, nights === 1 ? 'night' : 'nights'], tiers.length ? [tiers.length, 'stay options'] : [only === 'flights' ? 0 : hotels.length, hotels.length === 1 ? 'hotel' : 'hotels'],
     [legCount, trains.length ? 'journeys' : legCount === 1 ? 'flight' : 'flights'], [plan.length, plan.length === 1 ? 'planned day' : 'planned days'], [p.travellers, p.travellers === 1 ? 'traveller' : 'travellers']].filter(([n]) => n > 0);
-  const quote = priceHTML || (p.askPrice ? `<div class="price keep"><h3 style="color:#fff">Best price guaranteed</h3><div style="margin-top:1mm">Contact us for your personalised quote: +91 70096 59048</div></div>` : '');
+  // Night Sky sets prices in the display face. It has no rupee sign, so that one
+  // character comes from the text face, smaller and raised.
+  const rs = (n) => `<span class="amt"><i>₹</i>${Math.round(n).toLocaleString('en-IN')}</span>`;
+  const across = price && price.rows.length > 1 && price.rows.length < 4;
+  const skyPrice = price && sky ? `<div class="fare"><div class="lead"><div><h3>${price.label}</h3>${price.note ? `<p>${price.note}</p>` : ''}</div><div class="hero">${rs(price.amount)}</div></div>
+    ${across ? `<div class="cols">${price.rows.map((r) => `<div><h3>${esc(r.name)}</h3><div class="sum">${rs(r.amount)}</div>${r.sub ? `<p>${esc(r.sub)}</p>` : ''}</div>`).join('')}</div>` : price.rows.length ? `<table>${price.rows.map((r) => `<tr><td>${esc(r.name)}${r.sub ? `<span>${esc(r.sub)}</span>` : ''}</td><td>${rs(r.amount)}</td></tr>`).join('')}</table>` : ''}
+    ${paid ? `<table class="paid"><tr><td>Received, thank you</td><td>${rs(paid.received)}</td></tr>${paid.refunded ? `<tr><td>Refunded</td><td>− ${rs(paid.refunded)}</td></tr>` : ''}<tr><td>Balance, due before travel</td><td>${rs(paid.balance)}</td></tr></table>` : ''}
+    <p class="fine">Subject to availability at the time of booking. Prices may vary with currency fluctuation.</p></div>` : '';
+  const quote = skyPrice || priceHTML || (p.askPrice ? `<div class="price keep"><h3 style="color:#fff">Best price guaranteed</h3><div style="margin-top:1mm">Contact us for your personalised quote: +91 70096 59048</div></div>` : '');
   const glanceHTML = `<h2>Your trip at a glance</h2>
     ${glance.length ? `<div class="glance">${glance.map(([n, l]) => `<div><b>${n}</b>${l}</div>`).join('')}</div>` : ''}
     <nav class="toc">%TOC%</nav>
