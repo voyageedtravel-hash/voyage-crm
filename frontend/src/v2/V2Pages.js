@@ -13,7 +13,7 @@
  */
 
 import React, { useState, useEffect, useMemo, useCallback, Suspense, lazy } from 'react';
-import { jdOn, paxTotal, hasGroupRates, withAverage, servicePax, serviceGroupNames, groupsFor, splitDeal, sumPax, paxText, groupPax, groupErrors, tripSpan, fmtDate, dayNo, JD_KINDS } from './jd';
+import { jdOn, paxTotal, hasGroupRates, withAverage, servicePax, serviceGroupNames, groupsFor, splitDeal, sumPax, paxText, groupPax, groupErrors, newGroup, tripSpan, fmtDate, dayNo, JD_KINDS } from './jd';
 import { splitDays, introText, dateHeading, dayNumbers, joinLines } from './days';
 import { JDQuestion, JDPanel } from './JoiningDirect';
 
@@ -547,6 +547,19 @@ function liftQuoteToDeal(deal, quote) {
     else next[f] = '';
   }
   return next;
+}
+// Answer to the Joining Direct question -> fields to save on a query/quote.
+function jdAnswerFields(jd, travelDates) {
+  if (!jd) return { error: 'First answer: is this a Joining Direct query?' };
+  if (!jd.enabled) return { fields: { jd: { enabled: false } } };
+  // Dates may still be open at enquiry stage; the deal page keeps asking for them.
+  const bad = groupErrors(jd.groups).filter((t) => !/date is missing/.test(t));
+  if (bad.length) return { error: bad.join(' · ') };
+  const j = { enabled: true, groups: jd.groups, map: {} };
+  const { start, end } = tripSpan(j);
+  const iso = (d) => new Date(d * 86400000).toISOString().slice(0, 10);
+  const dates = !String(travelDates || '').trim() && start != null && end != null ? { travelDates: `${fmtDate(iso(start))} - ${fmtDate(iso(end))} ${iso(end).slice(0, 4)}` } : {};
+  return { fields: { jd: j, ...sumPax(jd.groups), ...dates } };
 }
 function makeEmptyQuote(label) {
   return {
@@ -1641,18 +1654,10 @@ function NewLeadModal({ onClose, onCreated, allLeads }) {
   };
 
   const submit = async () => {
-    if (!jd) { setErr('First answer: is this a Joining Direct query?'); return; }
+    const { error, fields: jdFields } = jdAnswerFields(jd, form.travelDates);
+    if (!jd) { setErr(error); return; }
     if (!form.clientName.trim()) { setErr('Client name is required'); return; }
-    let jdFields = { jd: { enabled: false } };
-    if (jdYes) {
-      // Dates may still be open at enquiry stage; the deal page keeps asking for them.
-      const bad = groupErrors(jd.groups).filter((t) => !/date is missing/.test(t));
-      if (bad.length) { setErr(bad.join(' · ')); return; }
-      const j = { enabled: true, groups: jd.groups, map: {} };
-      const { start, end } = tripSpan(j);
-      const iso = (d) => new Date(d * 86400000).toISOString().slice(0, 10);
-      jdFields = { jd: j, ...sumPax(jd.groups), ...(!form.travelDates.trim() && start != null && end != null ? { travelDates: `${fmtDate(iso(start))} - ${fmtDate(iso(end))} ${iso(end).slice(0, 4)}` } : {}) };
-    }
+    if (error) { setErr(error); return; }
     setSaving(true);
     setErr('');
     try {
@@ -8731,6 +8736,58 @@ function AddHotelModal({ deal, editing, onClose, onSaved }) {
   );
 }
 
+// Asks the same questions as New Query, for one more destination of this client.
+// onAdd(fields) saves; it throws if the save fails.
+function AddDestinationModal({ deal, onClose, onAdd }) {
+  const [form, setForm] = useState({ destination: '', travelDates: '', adults: String(deal.adults || 2), children: String(deal.children || 0), infants: String(deal.infants || 0) });
+  const [jd, setJd] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState('');
+  // Same people, new trip: keep names, pax and choices, ask dates and cities again.
+  const [knownGroups] = useState(() => (jdOn(deal) ? deal.jd.groups.map((g, i) => newGroup(i, {
+    name: g.name, adults: g.adults, children: g.children, infants: g.infants, arr: g.arr, dep: g.dep, visa: g.visa, insurance: g.insurance,
+  })) : null));
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const submit = async () => {
+    if (saving) return;
+    const { error, fields } = jdAnswerFields(jd, form.travelDates);
+    if (error) { setErr(error); return; }
+    if (!form.destination.trim()) { setErr('Destination is required'); return; }
+    if (!jd.enabled && Number(form.adults) + Number(form.children) < 1) { setErr('Enter the number of travellers'); return; }
+    setSaving(true); setErr('');
+    try {
+      await onAdd({
+        destination: form.destination.trim(), travelDates: form.travelDates.trim(),
+        adults: Number(form.adults) || 0, children: Number(form.children) || 0, infants: Number(form.infants) || 0,
+        ...fields,
+      });
+    } catch (e) {
+      setErr('Could not save. Check your connection and try again.');
+      setSaving(false);
+    }
+  };
+  const field = (k, label, extra) => (
+    <div>
+      <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>{label}</div>
+      <input aria-label={label.replace(' *', '')} value={form[k]} onChange={set(k)} style={inputStyle} {...extra} />
+    </div>
+  );
+  return (
+    <ModalShell title="+ Add Destination" onClose={onClose} onSubmit={submit} saving={saving} err={err} submitLabel="✓ Add Destination">
+      {field('destination', 'Destination *', { placeholder: 'e.g. Bali, Thailand, Dubai', autoFocus: true })}
+      <JDQuestion value={jd} onChange={setJd} totalAdults={Number(form.adults) + Number(form.children)} destination={form.destination} knownGroups={knownGroups} />
+      {field('travelDates', 'Travel Dates', { placeholder: 'Flexible / dates' })}
+      {!(jd && jd.enabled) && (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
+          {field('adults', 'Adults', { type: 'number', min: 0 })}
+          {field('children', 'Children', { type: 'number', min: 0 })}
+          {field('infants', 'Infants', { type: 'number', min: 0 })}
+        </div>
+      )}
+    </ModalShell>
+  );
+}
+
 function AddLandModal({ deal, editing, onClose, onSaved }) {
   const [form, setForm] = useState(() => editing ? {
     name: editing.name || '', currency: editing.currency || 'INR',
@@ -11578,6 +11635,9 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
     ? deal.quotes
     : bootstrapQuotes(deal);
 
+  // 'quote' = another tab in this deal, 'deal' = a separate linked deal
+  const [addDest, setAddDest] = useState(null);
+
   async function syncActiveQuoteSnapshot() {
     // Merge current top-level destination fields into quotes[activeQuoteIdx]
     const snap = { ...quotes[activeQuoteIdx], ...extractQuoteFields(deal) };
@@ -11606,17 +11666,16 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
     }
   }
 
-  async function addQuote() {
+  async function addQuote(fields) {
     if (quotes.length >= MAX_QUOTES) {
       window.veToast && window.veToast(`Max ${MAX_QUOTES} destinations per enquiry`, 'warning');
       return;
     }
-    const label = (window.prompt('New destination (e.g. Bali, Thailand, Dubai):', '') || '').trim();
-    if (!label) return;
+    const label = fields.destination;
     setSwitchingQuote(true);
     try {
       const snappedQuotes = await syncActiveQuoteSnapshot();
-      const newQuote = makeEmptyQuote(label);
+      const newQuote = { ...makeEmptyQuote(label), ...fields };
       const nextQuotes = [...snappedQuotes, newQuote];
       const newIdx = nextQuotes.length - 1;
       const nextTopLevel = { ...quoteTopLevel(newQuote), activeQuoteId: newQuote.id };
@@ -11627,7 +11686,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
       onDealUpdated && onDealUpdated(saved);
       window.veToast && window.veToast(`"${label}" quote added — fill in hotels, flights, pricing`, 'success');
     } catch (e) {
-      window.veToast && window.veToast('Add destination failed: ' + (e.message || e), 'error');
+      throw e; // the dialog stays open with the answers and shows the error
     } finally {
       setSwitchingQuote(false);
     }
@@ -12127,8 +12186,11 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
   // blank deal with the same client identity + pax breakdown, stamps both
   // sides with a common enquiryId if one wasn't set, and navigates to the
   // new deal so the user lands ready to enter its destination.
-  const addDestination = async () => {
+  const openAddDestination = () => {
     if (!clientName(deal) || clientName(deal) === 'Unknown') { window.veToast && window.veToast('Enter the client name first', 'warning'); return; }
+    setAddDest('deal');
+  };
+  const addDestination = async (fields) => {
     setBusy(true);
     try {
       const eid = deal.enquiryId || ('enq_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7));
@@ -12141,11 +12203,9 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
       const sibling = {
         clientName: deal.clientName, contactNo: deal.contactNo, email: deal.email,
         leadSource: deal.leadSource, priority: deal.priority, modeOfQuery: deal.modeOfQuery,
-        adults: deal.adults, children: deal.children, infants: deal.infants,
+        ...fields,
         enquiryId: eid,
         stage: 'New Lead',
-        destination: '',
-        travelDates: '',
         remarks: '',
       };
       const res = await fetch(`${apiBase()}/api/leads`, {
@@ -12159,7 +12219,8 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
       if (window.__voyagePagesOpenDeal) window.__voyagePagesOpenDeal(created);
       else if (onDealUpdated) { onDealUpdated(created); setDeal(created); }
     } catch (e) {
-      window.veToast && window.veToast('Add destination failed: ' + e.message, 'warning');
+      setBusy(false);
+      throw e;
     }
     setBusy(false);
   };
@@ -12471,7 +12532,7 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
             {linkedDeals.length > 1 && (
               <button className="v2-hero-btn" onClick={() => openCombinedProposalV2(linkedDeals)} title="One proposal PDF with all linked destinations as options, so the client can compare and choose" style={{ background: '#c9961a', color: '#fff', borderColor: '#c9961a' }}>📚 Combined Proposal ({linkedDeals.length} options)</button>
             )}
-            <button className="v2-hero-btn" onClick={addDestination} disabled={busy} title="Create a new destination for the same client. Their details are copied automatically">➕ Add Destination</button>
+            <button className="v2-hero-btn" onClick={openAddDestination} disabled={busy} title="Create a new destination for the same client. Their details are copied automatically">➕ Add Destination</button>
             <button className="v2-hero-btn" onClick={duplicateDeal} disabled={busy} title="Full duplicate — vendors/itinerary/pricing copy, payments/refunds fresh">⧉ Duplicate</button>
             <button className="v2-hero-btn" onClick={generateCallScript} disabled={busy || callScriptBusy} title="AI writes a phone call script using this client's details">🎯 Call Prep</button>
             {isCancelledStage(deal) ? (
@@ -12567,7 +12628,7 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             {quotes.length < MAX_QUOTES && (
               <button
-                onClick={addQuote}
+                onClick={() => setAddDest('quote')}
                 disabled={switchingQuote}
                 title="Quote another destination for this client"
                 style={{
@@ -12660,6 +12721,7 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
                     background: statusColor + '20',
                     padding: '2px 6px', borderRadius: 4, textTransform: 'uppercase',
                   }}>{q.status || 'draft'}</span>
+                  {jdOn(isActive ? deal : q) && <span title="Joining Direct" style={{ fontSize: 9, letterSpacing: 0.5, fontWeight: 800, color: '#1d4ed8', background: '#1d4ed820', padding: '2px 6px', borderRadius: 4 }}>JOINING DIRECT</span>}
                 </div>
               </div>
             );
@@ -12690,6 +12752,8 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
           </div>
         )}
       </div>
+
+      {addDest && <AddDestinationModal deal={deal} onClose={() => setAddDest(null)} onAdd={async (fields) => { await (addDest === 'quote' ? addQuote(fields) : addDestination(fields)); setAddDest(null); }} />}
 
       <JDPanel key={(quotes[activeQuoteIdx] || {}).id} deal={deal} valueOf={jdValue} sell={sell} onSave={async (jd, msg) => {
         const updated = await patchDeal(deal._id, { ...jdPatch(deal, jd), auditLog: [...(deal.auditLog || []), logEntry(msg)] });

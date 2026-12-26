@@ -77,7 +77,7 @@ export function JDGroupsEditor({ groups, onChange, destination }) {
 }
 
 /** First question of every new query. value: null (not answered) | {enabled, groups, map}. */
-export function JDQuestion({ value, onChange, totalAdults, destination }) {
+export function JDQuestion({ value, onChange, totalAdults, destination, knownGroups }) {
   const on = !!(value && value.enabled);
   const btn = (active) => ({ flex: 1, padding: '10px 8px', borderRadius: 10, border: '1.5px solid ' + (active ? '#0d1b3e' : '#dbe3f1'), background: active ? '#0d1b3e' : '#fff', color: active ? '#fff' : '#334e82', fontWeight: 800, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' });
   return (
@@ -86,10 +86,11 @@ export function JDQuestion({ value, onChange, totalAdults, destination }) {
       <div style={{ fontSize: 11.5, color: '#5a6b8c', marginTop: -6 }}>Is anyone coming on their own ticket, or joining the tour midway?</div>
       <div style={{ display: 'flex', gap: 10 }}>
         <button type="button" aria-pressed={!!value && !on} onClick={() => onChange({ enabled: false })} style={btn(!!value && !on)}>No, all travel together</button>
-        <button type="button" aria-pressed={on} onClick={() => onChange(on ? value : { enabled: true, groups: startGroups(totalAdults, 2), map: {} })} style={btn(on)}>Yes</button>
+        <button type="button" aria-pressed={on} onClick={() => onChange(on ? value : { enabled: true, groups: knownGroups && knownGroups.length ? knownGroups : startGroups(totalAdults, 2), map: {} })} style={btn(on)}>Yes</button>
       </div>
       {on && (
         <>
+          {knownGroups && knownGroups.length > 0 && <div style={{ fontSize: 11.5, color: '#15803d', fontWeight: 600 }}>Groups copied from the current destination. Enter the dates and cities for this one, and change anything that is different.</div>}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 90px', alignItems: 'center', gap: 10 }}>
             <label htmlFor="jd-count" style={{ fontSize: 12, fontWeight: 700, color: '#334e82' }}>How many people are joining direct?</label>
             <input id="jd-count" type="number" min="1" value={value.count ?? jdPaxCount(value)} onChange={(e) => {
