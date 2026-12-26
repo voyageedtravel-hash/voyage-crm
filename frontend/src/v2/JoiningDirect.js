@@ -146,7 +146,7 @@ export function JDPanel({ deal, valueOf, sell, onSave }) {
           if (errors.length) { setErr(errors.join(' · ')); return; }
           const ids = new Set(edit.map((g) => g.id));
           const map = Object.fromEntries(Object.entries((deal.jd && deal.jd.map) || {}).map(([k, v]) => [k, v.filter((x) => ids.has(x))]).filter(([, v]) => v.length));
-          save({ enabled: true, groups: edit, map }, 'Joining Direct groups updated');
+          save({ ...(deal.jd || {}), enabled: true, groups: edit, map }, 'Joining Direct groups updated');
         }}>{saving ? 'Saving…' : 'Save groups'}</button>
       </>
     )}>
@@ -230,6 +230,21 @@ export function JDPanel({ deal, valueOf, sell, onSave }) {
             <tr><td style={{ ...td, textAlign: 'left', fontWeight: 800 }}>Total</td><td style={{ ...td, fontWeight: 800 }}>{inr(split.cost)}</td><td style={{ ...td, fontWeight: 800 }}>{inr(split.sell)}</td><td style={{ ...td, fontWeight: 800 }}>{inr(split.sell - split.cost)}</td><td style={td}>{groups.reduce((s, g) => s + groupPax(g), 0)} pax</td></tr>
           </tbody>
         </table>
+      </div>
+
+      <div style={{ background: '#f4f7fc', borderRadius: 10, padding: '10px 14px', marginBottom: 14, fontSize: 12, color: '#33446b', lineHeight: 1.6 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <b style={{ color: '#0d1b3e' }}>Share the selling price by:</b>
+          {[['cost', 'Cost (same profit % for every group)'], ['own', "Each service's own selling price"]].map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={split.by === id} disabled={saving || !split.cost} onClick={() => save({ ...deal.jd, split: id }, 'Joining Direct price sharing changed')}
+              style={{ border: `1px solid ${split.by === id ? '#0d1b3e' : '#dbe3f1'}`, background: split.by === id ? '#0d1b3e' : '#fff', color: split.by === id ? '#fff' : '#5a6b8c', borderRadius: 20, padding: '4px 12px', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>{label}</button>
+          ))}
+          {deal.jd.split ? <button type="button" disabled={saving} onClick={() => { const { split: _, ...rest } = deal.jd; save(rest, 'Joining Direct price sharing set to auto'); }} style={{ background: 'none', border: 'none', color: '#334e82', textDecoration: 'underline', fontSize: 11, cursor: 'pointer' }}>set to auto</button>
+            : <span style={{ fontSize: 11, color: '#8492ae' }}>auto</span>}
+        </div>
+        {split.by === 'cost' && split.sell > 0 && <div style={{ marginTop: 4 }}>Total profit {inr(split.sell - split.cost)} on cost {inr(split.cost)}: every group pays its own cost {split.sell >= split.cost ? 'plus' : 'minus'} {Math.abs(((split.sell - split.cost) / split.cost) * 100).toFixed(1)}%.</div>}
+        {split.by === 'cost' && split.noCost.length > 0 && <div style={{ marginTop: 4, color: '#b45309', fontWeight: 700 }}>No cost price in: {split.noCost.join(', ')}. Add it, otherwise the group prices are not correct.</div>}
+        {split.by === 'own' && split.noSell.length > 0 && <div style={{ marginTop: 4, color: '#b45309', fontWeight: 700 }}>No selling price in: {split.noSell.join(', ')}. Groups using them are being undercharged.</div>}
       </div>
 
       {checks.length > 0 && (

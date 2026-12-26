@@ -282,6 +282,29 @@ export function shareOut(total, weights) {
   return out;
 }
 
+// Like shareOut, but each cell is a whole-rupee price x its head count, so
+// "2 Adults (X each)" multiplies out exactly. Falls back to shareOut when the
+// total cannot be made that way (e.g. an odd total with only pairs).
+export function shareOutPerHead(total, weights, counts) {
+  const t = Math.round(total);
+  const w = weights.reduce((a, b) => a + b, 0);
+  if (!(w > 0) || weights.some((x, i) => x > 0 && !counts[i])) return shareOut(total, weights);
+  const use = counts.map((c, i) => (weights[i] > 0 ? c : 0));
+  const ideal = weights.map((x, i) => (use[i] ? (t * x) / w / use[i] : 0));
+  const pp = ideal.map(Math.floor);
+  const left = t - pp.reduce((s, p, i) => s + p * use[i], 0);
+  // add[r] = which cells get one more rupee per head to use up r rupees
+  const add = [[]];
+  for (let r = 1; r <= left; r += 1) {
+    const i = use.map((c, k) => k).filter((k) => use[k] && r >= use[k] && add[r - use[k]])
+      .sort((a, b) => add[r - use[a]].filter((x) => x === a).length - add[r - use[b]].filter((x) => x === b).length || (ideal[b] - pp[b]) - (ideal[a] - pp[a]))[0];
+    add[r] = i == null ? null : [...add[r - use[i]], i];
+  }
+  if (!add[left]) return shareOut(total, weights);
+  add[left].forEach((i) => { pp[i] += 1; });
+  return pp.map((p, i) => p * use[i]);
+}
+
 const RATE = RATE_KEYS;
 
 /** Weight of every group x traveller-type in one service's price. */
@@ -308,14 +331,28 @@ function weightsFor(v, kind, deal, side) {
  * Split a deal between its groups.
  * valueOf(vendor, side) must return that service's INR value ('C' cost / 'S' sell).
  * finalTotal (optional) = price actually charged, e.g. a booked hotel tier.
+ *
+ * How the selling price is shared (`by` in the result):
+ *   'cost' = in proportion to each group's cost, so every group carries the
+ *            same profit %. Automatic when any service with a cost has no
+ *            selling price of its own (one total typed in one place).
+ *   'own'  = each service's own selling price. Automatic when all have one.
+ * deal.jd.split ('cost' | 'own') overrides the automatic choice.
  */
 export function splitDeal(deal, valueOf, finalTotal) {
   const groups = deal.jd.groups;
   const acc = { C: groups.map(() => [0, 0, 0]), S: groups.map(() => [0, 0, 0]) };
   const services = [];
+  const noSell = [], noCost = [];
   JD_KINDS.forEach(([key, kind, icon, kindLabel]) => (deal[key] || []).forEach((v) => {
+    const label = v.hotelName || v.shipName || v.name || v.label || kindLabel;
+    const cv = num(valueOf(v, 'C', kind)), sv = num(valueOf(v, 'S', kind));
+    const blankGroupSell = hasGroupRates(v, deal) && groups.some((g) => groupsFor(v, deal, kind).ids.includes(g.id)
+      && RATE.some(([k, r]) => num(g[k]) && rateOf(v, deal, g, r + 'C') && !rateOf(v, deal, g, r + 'S')));
+    if (cv && (!sv || blankGroupSell)) noSell.push(label);
+    if (!cv && !(kind === 'custom' && sv)) noCost.push(label);
     ['C', 'S'].forEach((side) => {
-      const val = num(valueOf(v, side, kind));
+      const val = side === 'C' ? cv : sv;
       if (!val) return;
       let w = weightsFor(v, kind, deal, side);
       let sum = w.flat().reduce((a, b) => a + b, 0);
@@ -329,7 +366,9 @@ export function splitDeal(deal, valueOf, finalTotal) {
   const totalSell = finalTotal != null ? finalTotal : sumS;
   // No service prices yet but a package price exists: share by pax x nights with us.
   const byPresence = groups.map((g) => RATE.map(([k], i) => num(g[k]) * [1, 0.6, 0.1][i] * Math.max(1, (dayNo(g.leaveDate) || 0) - (dayNo(g.joinDate) || 0)))).flat();
-  const s = shareOut(totalSell, sumS > 0 ? flatS : byPresence);
+  const by = sumC > 0 && (deal.jd.split || (noSell.length ? 'cost' : 'own')) === 'cost' ? 'cost' : 'own';
+  const heads = groups.map((g) => RATE.map(([k]) => num(g[k]))).flat();
+  const s = by === 'cost' ? shareOutPerHead(totalSell, flatC, heads) : shareOut(totalSell, sumS > 0 ? flatS : byPresence);
   const c = shareOut(sumC, flatC);
   const rows = groups.map((g, gi) => {
     const sell = s.slice(gi * 3, gi * 3 + 3), cost = c.slice(gi * 3, gi * 3 + 3);
@@ -340,7 +379,7 @@ export function splitDeal(deal, valueOf, finalTotal) {
       types: RATE.map(([k], i) => ({ type: ['Adult', 'Child', 'Infant'][i], count: num(g[k]), sell: sell[i], pp: num(g[k]) ? sell[i] / num(g[k]) : 0 })).filter((t) => t.count > 0),
     };
   });
-  return { rows, services, sell: Math.round(totalSell), cost: sumC > 0 ? Math.round(sumC) : 0 };
+  return { rows, services, by, noSell, noCost, sell: Math.round(totalSell), cost: sumC > 0 ? Math.round(sumC) : 0 };
 }
 
 /* ── checks shown to the user before the quote goes out ── */
@@ -366,7 +405,7 @@ export function checkDeal(deal) {
   JD_KINDS.forEach(([key, kind]) => (deal[key] || []).filter((v) => hasGroupRates(v, deal)).forEach((v) => {
     const { ids } = groupsFor(v, deal, kind);
     groups.filter((g) => ids.includes(g.id)).forEach((g) => RATE_KEYS.forEach(([k, r]) => {
-      if (num(g[k]) && !(rateOf(v, deal, g, r + 'C') && rateOf(v, deal, g, r + 'S'))) warn(`${labelOf(v)}: ${g.name} has no ${r} cost or selling rate.`);
+      if (num(g[k]) && !rateOf(v, deal, g, r + 'C')) warn(`${labelOf(v)}: ${g.name} has no ${r} cost rate.`);
     }));
   }));
 
