@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import './index.css';
 import './voyage-shell.css';
 import './v2/voyage-v2-pages.css';
+import './v2/vega.css';
 import App from './App';
 import V2Pages from './v2/V2Pages';
 import { initVoyageShell } from './voyage-shell';
@@ -75,6 +76,7 @@ function initVoyagePages() {
     // reload) goes away entirely.
     window.location.reload();
   };
+  togglePages.id = 'voyage-pages-toggle';
   document.body.appendChild(togglePages);
 
   // Keep the overlay's left padding in sync with whether the sidebar is
@@ -92,6 +94,8 @@ function initVoyagePages() {
     const on = isV2Pages();
     const hasToken = !!localStorage.getItem('token');
 
+    // The switch back stays on screen only while the old CRM is showing.
+    document.body.classList.toggle('ve-new', on && hasToken);
     if (on && hasToken) {
       container.style.display = 'block';
       applyOverlayPadding();

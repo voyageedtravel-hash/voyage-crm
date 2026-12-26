@@ -31,6 +31,9 @@ function altAz(ra, dec, lat, lst) {
 const equatorial = (lon, lat, e = 23.4393) => [mod(Math.atan2(sin(lon) * cos(e) - Math.tan(lat * R) * sin(e), cos(lon)) / R), Math.asin(sin(lat) * cos(e) + cos(lat) * sin(e) * sin(lon)) / R];
 const sunLon = (d) => { const g = 357.529 + 0.98560028 * d; return mod(280.459 + 0.98564736 * d + 1.915 * sin(g) + 0.02 * sin(2 * g)); };
 
+/** Height of the sun above the horizon. */
+export function sunAltitude(ms, lat, lng) { const d = J2000(ms), [ra, dec] = equatorial(sunLon(d), 0); return altAz(ra, dec, lat, sidereal(d, lng))[0]; }
+
 /** Main terms only: good to about a third of a degree. */
 function moonAt(d) {
   const L = 218.316 + 13.176396 * d, M = 134.963 + 13.064993 * d, F = 93.272 + 13.22935 * d, D = 297.85 + 12.190749 * d, S = 357.529 + 0.98560028 * d;
@@ -71,7 +74,7 @@ export function sunTimes(day, lat, lng, offset) {
  * The view from that place, standing and looking up toward the best part of
  * the sky. Returns SVG for a page w wide with the horizon at y = horizon.
  */
-export function skyView({ ms, lat, lng, w = 210, horizon = 214, top = 0, avoid = () => false, figures = true, tint = '#e9c987' }) {
+export function skyView({ ms, lat, lng, w = 210, horizon = 214, top = 0, avoid = () => false, figures = true, tint = '#e9c987', noLines = avoid }) {
   const d = J2000(ms), lst = sidereal(d, lng);
   const seen = [];
   for (let i = 0; i < STARS.length; i += 3) {
@@ -98,7 +101,7 @@ export function skyView({ ms, lat, lng, w = 210, horizon = 214, top = 0, avoid =
     let pen = false;
     for (let i = 0; i < f.length; i += 2) {
       const q = altAz(f[i] / 10, f[i + 1] / 10, lat, lst), p = q[0] > -3 ? at(q) : null;
-      if (inside(p) && !avoid(p)) { lines += `${pen ? 'L' : 'M'}${n1(p[0])} ${n1(p[1])}`; pen = true; } else pen = false;
+      if (inside(p) && !noLines(p)) { lines += `${pen ? 'L' : 'M'}${n1(p[0])} ${n1(p[1])}`; pen = true; } else pen = false;
     }
   });
   const dots = seen.map((s) => { const p = at(s); if (!inside(p) || avoid(p)) return ''; const r = Math.max(0.17, 1.22 - 0.225 * (s[2] + 0.6)); return `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="${r.toFixed(2)}" opacity="${Math.min(1, 1.3 - s[2] * 0.12).toFixed(2)}"/>${s[2] < 1.3 ? `<circle cx="${n1(p[0])}" cy="${n1(p[1])}" r="${(r * 2.6).toFixed(2)}" opacity=".13"/>` : ''}`; }).join('');

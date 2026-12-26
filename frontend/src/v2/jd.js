@@ -24,6 +24,7 @@ export const JD_KINDS = [
   ['trainVendors', 'train', '🚆', 'Train'],
   ['hotelVendors', 'hotel', '🏨', 'Hotel'],
   ['cabVendors', 'cab', '🚕', 'Cab'],
+  ['otherVendors', 'other', '🎂', 'Others'],
   ['landVendors', 'land', '🗺️', 'Land'],
   ['cruiseVendors', 'cruise', '🚢', 'Cruise'],
   ['visaVendors', 'visa', '🛂', 'Visa'],
@@ -35,7 +36,7 @@ export const JD_KINDS = [
 // per-traveller rates use those exact rates instead.
 const SHARE = {
   flight: [1, 1, 0.1], train: [1, 1, 0], visa: [1, 1, 1], insurance: [1, 1, 1],
-  cab: [1, 1, 0],
+  cab: [1, 1, 0], other: [1, 1, 0],
 };
 const shareOf = (kind) => SHARE[kind] || [1, 0.6, 0.1];
 
@@ -144,7 +145,7 @@ export function overlap(g, from, to) {
 }
 const stayDates = (v, kind) => (kind === 'land'
   ? [dayNo(v.startDate), dayNo(v.endDate)]
-  : kind === 'cab' ? [dayNo(v.date), dayNo(v.endDate)]
+  : kind === 'cab' || kind === 'other' ? [dayNo(v.date), dayNo(v.endDate)]
     : [dayNo(v.checkIn), dayNo(v.checkOut)]);
 
 // Airports in India: tells an outbound ticket from a homeward one when one

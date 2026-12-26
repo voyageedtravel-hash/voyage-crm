@@ -119,6 +119,9 @@ export function buildSignatureProposal(p) {
     const hotels_ = n == null ? [] : [...new Set(stays.filter((s) => n >= s.a && n < s.b).map((s) => s.h.hotelName || s.h.city))];
     return { ...x, lines: x.lines.filter((l) => useful(l, hotels_.length)), n, no: dayNums[i].n, night: hotels_ };
   });
+  // Cake, flowers, early check-in: on their own list, and on the day they happen.
+  const extras = only === 'flights' ? [] : p.extras || [];
+  plan.forEach((d) => extras.filter((x) => x.day != null && x.day === d.n).forEach((x) => d.lines.push(`${x.title}${x.place ? ` at ${x.place}` : ''}${x.time ? `, ${x.time}` : ''}${x.gift ? ', with our compliments' : ''}.`)));
   const nights = stays.length ? new Set(stays.flatMap((s) => Array.from({ length: Math.max(0, s.b - s.a) }, (_, i) => s.a + i))).size : hotels.reduce((s, h) => s + (Number(h.nights) || 0), 0);
   const place = deal.destination || 'Your journey';
 
@@ -177,6 +180,8 @@ export function buildSignatureProposal(p) {
   const cruiseHTML = cruises.length ? `<section><h2>Your cruise</h2>${cruises.map((c) => stay(c) + (c.text ? `<p style="white-space:pre-line;margin:-4mm 0 6mm">${esc(c.text)}</p>` : '')).join('')}</section>` : '';
   const cabHTML = cabs.length ? `<section class="keep"><h2>Private transfers</h2><ul class="list">${cabs.map((c) => `<li><b>${esc(c.title)}</b>${c.route ? `<br>${esc(c.route)}` : ''}${c.when ? `<br><span class="muted">${esc(c.when)}</span>` : ''}${c.who ? `<br><span class="muted">For ${esc(c.who)}</span>` : ''}</li>`).join('')}</ul></section>` : '';
 
+  const extraHTML = extras.length ? `<section class="keep"><h2>Special touches</h2><ul class="list">${extras.map((x) => `<li><b>${esc(x.title)}</b>${x.gift ? ' <span style="color:#8f6d28">with our compliments</span>' : ''}${x.when || x.place ? `<br>${esc([x.when, x.place].filter(Boolean).join(', '))}` : ''}${x.note ? `<br><span class="muted">${esc(x.note)}</span>` : ''}${x.who ? `<br><span class="muted">For ${esc(x.who)}</span>` : ''}</li>`).join('')}</ul></section>` : '';
+
   const dayHTML = plan.length ? `<section class="new"><h2>Day by day</h2>
     ${intro ? `<p style="margin:-2mm 0 7mm;max-width:135mm">${esc(intro)}</p>` : ''}
     <table class="plan keep">${plan.map((d) => `<tr><td>${d.n != null ? `${dateOf(d.n).w.slice(0, 3)}, ${short(d.n)}` : `Day ${d.no}`}</td><td>${esc(d.title)}</td><td>${d.night.map(esc).join('<br>')}</td></tr>`).join('')}</table>
@@ -221,7 +226,7 @@ export function buildSignatureProposal(p) {
   const routeHTML = sky && p.map ? sky.route(p.map, joined ? flightHTML.replace(/^<section[^>]*>|<\/section>$/g, '') : '', joined ? nLegs + (flights.some((x) => x.who) ? 0.35 * flights.length : 0) : 0) : mapHTML;
   const stayTitle = tiers.length ? 'Choose where you stay' : 'Where you stay';
   const order = [['', overview, 1], ['Who joins when', groupHTML], ['', loveHTML], ['', whyHTML], [joined ? 'Your route and flights' : 'Your route', routeHTML, 1], ['Your flights', joined ? '' : flightHTML], ['Your trains', legs('Your trains', trains)],
-    [stayTitle, stayHTML], ['Your cruise', cruiseHTML], ['Private transfers', cabHTML], ['Day by day', planHTML], ['', sky ? sky.days : '', 1], ['What the price covers', incHTML], ['Booking and cancellation', termsHTML], ['Accept this proposal', acceptHTML], ['How to pay', payHTML]].filter(([, h]) => h);
+    [stayTitle, stayHTML], ['Your cruise', cruiseHTML], ['Private transfers', cabHTML], ['Special touches', extraHTML], ['Day by day', planHTML], ['', sky ? sky.days : '', 1], ['What the price covers', incHTML], ['Booking and cancellation', termsHTML], ['Accept this proposal', acceptHTML], ['How to pay', payHTML]].filter(([, h]) => h);
   const toc = order.map(([t], i) => (t ? `<a href="#s${i}">${t}</a>` : '')).join('');
   const body = order.map(([t, h, full], i) => { const x = t ? (h.includes('%ID%') ? h.replace('%ID%', `id="s${i}"`) : h.replace('<section', `<section id="s${i}"`)) : h; return sky && full ? `</div>${x}<div class="in">` : x; }).join('').replace('%TOC%', () => toc);
 

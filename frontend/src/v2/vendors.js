@@ -28,7 +28,7 @@ export const STARTING_VENDORS = [
   V('v_vietnamdmc', 'Vietnam DMC', ['land']),
   V('v_rayna', 'Rayna', ['land'], ['Rayna Tours']),
   V('v_discoverandamans', 'Discover Andamans', ['land'], ['Discover Andaman']),
-  V('v_direct_hotel', 'Directly from hotel', ['hotel'], ['Direct from hotel', 'Hotel direct'], true),
+  V('v_direct_hotel', 'Directly from hotel', ['hotel', 'other'], ['Direct from hotel', 'Hotel direct'], true),
   V('v_direct_airline', 'Directly from airline website', ['flight'], ['Direct from airline', 'Airline website'], true),
   V('v_direct_visa', 'Direct on website', ['visa'], [], true),
 ];
@@ -47,7 +47,7 @@ export function allVendors(book = vendorsBook.get().data) {
   });
   return [...out.values()];
 }
-export const vendorsFor = (service, book) => allVendors(book).filter((v) => (OWN_LIST.has(service) ? v.services.includes(service) : !v.direct));
+export const vendorsFor = (service, book) => allVendors(book).filter((v) => (OWN_LIST.has(service) ? v.services.includes(service) : !v.direct || v.services.includes(service)));
 
 /** The listed vendor a typed name means ("trip jack" = Tripjack), or null. */
 export function findVendor(name, book) {

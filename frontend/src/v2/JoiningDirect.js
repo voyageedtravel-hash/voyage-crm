@@ -177,7 +177,7 @@ export function JDPanel({ deal, valueOf, sell, onSave }) {
     save({ ...deal.jd, map: { ...(deal.jd.map || {}), [v.id]: next } }, 'Joining Direct service groups changed');
   };
   const auto = (v) => { const map = { ...(deal.jd.map || {}) }; delete map[v.id]; save({ ...deal.jd, map }, 'Joining Direct service set to auto'); };
-  const name = (v, kind) => (kind === 'hotel' && v.hotelName) || (kind === 'cruise' && v.shipName) || (kind === 'cab' && [v.cabType, v.vehicleType].filter(Boolean).join(' · ')) || v.label || v.name || 'Service';
+  const name = (v, kind) => (kind === 'hotel' && v.hotelName) || (kind === 'cruise' && v.shipName) || (kind === 'cab' && [v.cabType, v.vehicleType].filter(Boolean).join(' · ')) || (kind === 'other' && (v.itemType === 'Other' ? v.itemName : v.itemType)) || v.label || v.name || 'Service';
   const when = (v, kind) => {
     if (kind === 'flight' || kind === 'train') return [...(v.sectors || v.segments || []), ...(v.returnSectors || v.returnSegments || [])].map((s) => `${s.from || '?'}→${s.to || '?'} ${fmtDate(s.date)}`).join(', ');
     const a = v.checkIn || v.startDate || v.date, b = v.checkOut || v.endDate;

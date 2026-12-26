@@ -1,0 +1,138 @@
+/* ── Vega: the CRM's look. Loaded last. Same faces and colours as the proposal. ── */
+:root { --vd: 'Bodoni Moda', 'Figtree', Georgia, serif; --vt: 'Figtree', 'Segoe UI', sans-serif; --night: #0a1430; --ink0: #10213f; --mut: #5d6a80; --line: #d9dfe8; --brass: #d3a13c; --brass-d: #8a6420; --paper: #f2f5f9; --coral: #c2442f; }
+#voyage-v2pages-root, #voyage-shell-root { font-family: var(--vt); }
+#voyage-v2pages-root { background: var(--paper) !important; color: var(--ink0); }
+#voyage-v2pages-root button, #voyage-v2pages-root input, #voyage-v2pages-root select, #voyage-v2pages-root textarea { font-family: var(--vt) !important; }
+#voyage-v2pages-root :is(h1, h2, h3), #voyage-v2pages-root :is(.v2-page-title, .v2-section-title, .v2-panel-title, .v2-acc-title, .v2-leads-list-title, .v2-detail-name, .v2-hero-title, .v2-dest-name) { font-family: var(--vd) !important; font-weight: 400 !important; letter-spacing: -.01em; }
+#voyage-v2pages-root .v2-page-title { font-size: 40px; line-height: 1.08; }
+#voyage-v2pages-root .v2-section-title { font-size: 28px; }
+#voyage-v2pages-root :is(.v2-panel-title, .v2-leads-list-title) { font-size: 22px; }
+#voyage-v2pages-root .v2-acc-title { font-size: 20px; }
+/* numbers people come for */
+#voyage-v2pages-root :is(.v2-kpi-value, .v2-lead-kpi-value, .v2-fin-value, .v2-health-metric-value, .v2-hotel-price-val, .v2-lead-value, .v2-dep-amount) { font-family: var(--vt) !important; font-weight: 500 !important; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+/* labels in plain sentence case instead of spaced capitals */
+#voyage-v2pages-root :is(.v2-kpi-label, .v2-lead-kpi-label, .v2-detail-field-label, .v2-detail-section-title, .v2-dep-days-label, .v2-dest-labels, .v2-fin-label, .v2-health-label, .v2-health-metric-label, .v2-chip) { text-transform: none !important; letter-spacing: 0 !important; font-size: 13px; font-weight: 500; }
+#voyage-v2pages-root .v2-chip { font-size: 12px; font-weight: 600; text-transform: capitalize !important; padding: 3px 10px; min-height: 0; }
+#voyage-v2pages-root .v2-detail-field-label { color: var(--mut); }
+/* surfaces: hairlines, no floating shadows */
+#voyage-v2pages-root :is(.v2-kpi-card, .v2-lead-kpi, .v2-panel, .v2-acc, .v2-leads-list, .v2-dest-card) { box-shadow: none; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+#voyage-v2pages-root :is(.v2-kpi-card, .v2-lead-kpi):hover { border-color: var(--ink0); transform: none; box-shadow: none; }
+#voyage-v2pages-root .v2-kpi-icon { display: none; }
+#voyage-v2pages-root .v2-lead-avatar { background: var(--ink0) !important; box-shadow: none; font-family: var(--vd); font-weight: 400; }
+#voyage-v2pages-root .v2-lead-card.selected { background: #faf6ec; }
+#voyage-v2pages-root .v2-page { max-width: 1320px; }
+#voyage-v2pages-root .v2-page.v2-home { padding-top: 0 !important; }
+
+/* ── Sidebar ── */
+.v-sidebar { background: var(--night) !important; }
+.v-sb-brand-mark { font-family: var(--vd) !important; font-weight: 400 !important; border-radius: 3px !important; box-shadow: none !important; }
+.v-sb-brand-name { font-family: var(--vd) !important; font-weight: 400 !important; font-size: 21px !important; }
+.v-sb-brand-sub, .v-sb-section { text-transform: none !important; letter-spacing: 0 !important; font: 400 13px var(--vt) !important; color: #7f90b3 !important; }
+.v-sb-item { font: 400 15px var(--vt) !important; color: #c6d0e4 !important; border-radius: 4px !important; }
+.v-sb-item.active { background: rgba(255, 255, 255, .08) !important; color: #fff !important; }
+.v-sb-item-icon { color: inherit !important; width: 20px; height: 20px; display: inline-flex; }
+.v-sb-item.active .v-sb-item-icon { color: var(--brass) !important; }
+.v-sb-old { display: block; width: calc(100% - 40px); margin: 18px 20px 6px; padding: 8px 0; background: none; border: 0; color: #7f90b3; font: 400 13px var(--vt); text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+body.ve-new :is(#voyage-shell-toggle, #voyage-pages-toggle) { display: none !important; }
+
+/* ── Home ── */
+.vg-hero { position: relative; margin: 0 -48px; min-height: min(760px, 88vh); display: flex; z-index: 2; color: var(--ink); background: var(--base); }
+.vg-scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+.vg-in { position: relative; z-index: 1; width: 100%; max-width: 1240px; margin: 0 auto; padding: clamp(40px, 8vh, 88px) 48px 170px; }
+.vg-hello { font-size: 17px; margin: 0 0 12px; }.vg-hello span { color: var(--sub); margin-left: 14px; }
+#voyage-v2pages-root .vg-hero h1 { font-size: clamp(38px, 5.4vw, 74px) !important; line-height: 1.02; letter-spacing: -.022em; margin: 0 0 32px !important; max-width: 14.5em; color: var(--ink) !important; text-wrap: balance; }
+.vg-lines { list-style: none; margin: 26px 0 0; padding: 0; max-width: 640px; }
+.vg-lines button { background: none; border: 0; padding: 7px 0; color: inherit; font-size: 17px; line-height: 1.4; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); }
+.vg-lines button:hover { text-decoration-color: currentColor; }
+/* ask bar */
+.vg-ask { position: relative; max-width: 640px; color: var(--ink0); }
+.vg-bar { display: flex; align-items: center; gap: 12px; background: #fff; height: 64px; padding: 0 10px 0 20px; border-radius: 4px; box-shadow: 0 14px 40px rgba(6, 14, 38, .28); }
+.vg-bar:focus-within { outline: 2px solid var(--brass); outline-offset: 2px; }
+#voyage-v2pages-root .vg-bar input { flex: 1; min-width: 0; border: 0 !important; outline: 0 !important; background: none !important; box-shadow: none !important; padding: 0 !important; font-size: 19px !important; color: var(--ink0) !important; height: 100%; }
+.vg-star { color: var(--brass); flex: none; }
+.vg-star.busy { animation: vg-turn 1.4s cubic-bezier(.6, 0, .4, 1) infinite; }
+@keyframes vg-turn { 50% { transform: rotate(90deg) scale(.7); } 100% { transform: rotate(180deg); } }
+.vg-ic { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; color: var(--mut); cursor: pointer; border-radius: 4px; font-size: 15px; flex: none; }
+.vg-ic:hover { color: var(--ink0); background: var(--paper); }.vg-ic.on { background: var(--ink0); color: #fff; }
+.vg-panel { position: absolute; z-index: 5; top: 72px; left: 0; right: 0; margin: 0; padding: 6px; background: #fff; border-radius: 4px; box-shadow: 0 20px 50px rgba(6, 14, 38, .32); max-height: min(420px, 52vh); overflow: auto; }
+.vg-panel ul, .vg-card ul { list-style: none; margin: 0; padding: 0; }.vg-panel li, .vg-card li { list-style: none; }
+.vg-panel li button, .vg-card li button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 14px; background: none; border: 0; border-radius: 3px; text-align: left; cursor: pointer; color: var(--ink0); font-size: 15px; }
+.vg-panel li button:hover, .vg-panel li button.on, .vg-card li button:hover { background: var(--paper); }
+.vg-panel b, .vg-card b { display: block; font-weight: 600; }.vg-panel small, .vg-card small { display: block; color: var(--mut); font-size: 13px; margin-top: 1px; }
+.vg-panel em, .vg-card em { font-style: normal; white-space: nowrap; font-weight: 500; }.vg-panel em.due, .vg-card em.due { color: var(--coral); }
+.vg-reply p { font: 400 21px/1.32 var(--vd); margin: 12px 14px 10px; white-space: pre-line; }.vg-note { margin: 0 14px 12px !important; }
+.vg-try { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 14px; }
+.vg-try button { background: none; border: 0; padding: 6px 0; font-size: 15px; cursor: pointer; color: var(--sub, #dbe4f4); }.vg-try button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.vg-card { background: #fff; border: 1px solid var(--line); border-radius: 6px; margin: 24px 0 0; padding: 8px; }.vg-card .top { display: flex; justify-content: space-between; align-items: flex-start; }.vg-card p { font: 400 23px/1.3 var(--vd); margin: 12px 14px; }
+.vg-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 28px 0 0; }
+.vg-tools button { height: 46px; padding: 0 20px; border-radius: 4px; border: 1px solid #c5cddb; background: #fff; color: var(--ink0); font-size: 15px; font-weight: 500; cursor: pointer; }.vg-tools button:hover { border-color: var(--ink0); }
+.vg-tools button.main { background: var(--ink0); border-color: var(--ink0); color: #fff; }
+/* flight path: every departure on one line */
+.vg-path { margin: 44px 0 48px; }
+#voyage-v2pages-root .vg-path h2 { font-size: 28px; margin: 0 0 22px; }
+.vg-path ol { list-style: none; margin: 0 -8px; padding: 0 8px 14px; display: flex; overflow-x: auto; scroll-snap-type: x proximity; }
+.vg-path li { flex: 0 0 210px; scroll-snap-align: start; border-top: 2px solid var(--brass); position: relative; }
+.vg-path li:before { content: ""; position: absolute; top: -7px; left: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--paper); border: 2px solid var(--brass); box-sizing: border-box; }
+.vg-path button { display: block; width: 100%; background: none; border: 0; text-align: left; padding: 18px 18px 6px 0; cursor: pointer; color: var(--ink0); font-size: 15px; line-height: 1.45; }
+.vg-path .d { display: block; font: 400 52px/1 var(--vd); letter-spacing: -.03em; margin-bottom: 10px; }.vg-path .d i { font: 400 15px var(--vt); letter-spacing: 0; color: var(--mut); margin-left: 6px; }
+.vg-path b { display: block; font-weight: 600; font-size: 16px; }.vg-path span:not(.d) { display: block; color: var(--mut); }.vg-path .due { color: var(--coral) !important; }.vg-path .ok { color: #2f6b4f !important; }
+.vg-path small { color: var(--mut); font-size: 13px; }.vg-path button:hover b { text-decoration: underline; text-underline-offset: 4px; }
+/* anywhere */
+.vg-over { position: fixed; inset: 0; z-index: 400; background: rgba(6, 13, 34, .72); display: flex; justify-content: center; padding: 14vh 20px 20px; }.vg-over > div { width: 100%; max-width: 640px; }
+.vg-fab { position: fixed; right: 26px; bottom: 26px; z-index: 210; width: 58px; height: 58px; border-radius: 50%; border: 0; background: var(--night); color: var(--brass); cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 30px rgba(6, 14, 38, .35); }.vg-fab:hover .vg-star { transform: rotate(45deg); transition: transform .25s; }
+.vg-tabs { display: none; }
+@media (max-width: 900px) {
+  .vg-hero { margin: 0 -12px !important; min-height: calc(100svh - 74px); }
+  .vg-in { padding: 34px 20px 190px; }
+  .vg-hello { font-size: 15px; }.vg-hello span { display: block; margin: 2px 0 0; }
+  #voyage-v2pages-root .vg-hero h1 { font-size: clamp(36px, 10.4vw, 58px) !important; margin-bottom: 24px !important; }
+  .vg-lines button { font-size: 16px; }.vg-bar { height: 58px; padding-left: 16px; }
+  #voyage-v2pages-root .vg-bar input { font-size: 17px !important; }
+  .vg-try { gap: 2px 18px; }.vg-path li { flex-basis: 176px; }
+  .vg-tools { gap: 8px; }.vg-tools button { flex: 1 1 30%; padding: 0 10px; }.vg-tools button.main { flex-basis: 100%; }
+  .vg-fab { display: none; }
+  .vg-tabs { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 210; height: calc(66px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: var(--night); }
+  .vg-tabs button { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: none; border: 0; color: #9fb0d0; font-size: 12px; cursor: pointer; }.vg-tabs button.on { color: #fff; }.vg-tabs .star { color: var(--brass); }
+  #voyage-v2pages-root .v2-page { padding-bottom: 110px !important; }
+  #voyage-v2pages-root .v2-page.v2-home { padding-top: 0 !important; }
+  .vg-over { padding-top: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { .vg-star.busy { animation: none; } }
+
+/* ── Deal page ── */
+body.ve-sidebar-hidden #voyage-v2pages-root { padding-left: 0 !important; }
+#voyage-v2pages-root .v2-deal-hero { position: relative; overflow: hidden; background: var(--night); border-radius: 6px; box-shadow: none; padding: 30px 36px 34px; }
+#voyage-v2pages-root .v2-deal-hero > :not(.vg-scene) { position: relative; z-index: 1; }
+.v2-deal-hero .vg-scene { opacity: .62; }
+#voyage-v2pages-root .v2-hero-title { font-size: clamp(34px, 4.6vw, 60px) !important; line-height: 1.04; color: #fff !important; }
+#voyage-v2pages-root .v2-hero-btn { border-radius: 4px; font-size: 14px !important; font-weight: 500; padding: 10px 15px !important; background: rgba(9, 17, 44, .58); border: 1px solid rgba(255, 255, 255, .26); box-shadow: none; line-height: 1.2; display: inline-flex; align-items: center; }
+#voyage-v2pages-root .v2-hero-btn:hover { background: rgba(9, 17, 44, .85); border-color: #fff; }
+#voyage-v2pages-root .v2-hero-btn.gold { background: #f0d08a; color: var(--ink0); border-color: #f0d08a; font-weight: 600; }
+.v2-hero-more { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
+#voyage-v2pages-root .v2-hero-more .v2-hero-btn[style*="220, 38, 38"] { color: #ffb4a8 !important; }
+#voyage-v2pages-root .v2-hero-more .v2-hero-btn[style*="201, 150, 26"] { color: #f0d08a !important; }
+#voyage-v2pages-root button[title^="Change the deal number"] { background: none !important; box-shadow: none !important; color: #d9d3ea !important; text-transform: none !important; text-decoration: underline; text-underline-offset: 3px; padding: 5px 2px !important; font-weight: 400 !important; font-size: 13px !important; }
+#voyage-v2pages-root .v2-hero-fact-label { text-transform: none !important; letter-spacing: 0 !important; font-size: 13px !important; opacity: .85; }
+#voyage-v2pages-root .v2-hero-fact-value { font-weight: 500 !important; }
+/* ── One voice for older parts styled inline ── */
+#voyage-v2pages-root [style*="letter-spacing"] { letter-spacing: 0 !important; }
+#voyage-v2pages-root [style*="monospace"], #voyage-v2pages-root :is(.v2-lead-phone, .v2-hero-dealnum, .v2-dep-dealnum, .v2-hotel-price-val, .v2-detail-phone) { font-family: var(--vt) !important; font-variant-numeric: tabular-nums; letter-spacing: 0 !important; }
+#voyage-v2pages-root [style*="Playfair"], #voyage-v2pages-root [style*="Georgia"] { font-family: var(--vd) !important; font-weight: 400 !important; }
+#voyage-v2pages-root :is(.v2-cta, .v2-acc-btn-primary, .v2-acc-btn-sm, .v2-detail-cta, .v2-filter-chip, .v2-mini-btn) { border-radius: 4px !important; box-shadow: none !important; letter-spacing: 0 !important; text-transform: none !important; }
+#voyage-v2pages-root .v2-filter-chip { font-size: 14px; text-transform: capitalize !important; }
+#voyage-v2pages-root .v2-detail-cta.primary { background: var(--ink0) !important; border-color: var(--ink0) !important; color: #fff !important; }
+#voyage-v2pages-root .v2-lead-detail { box-shadow: none; border-radius: 6px; border-color: var(--line); }#voyage-v2pages-root .v2-detail-head { background: var(--ink0); }
+#voyage-v2pages-root .v2-acc-icon { background: var(--paper) !important; color: var(--ink0) !important; border-radius: 4px; }
+@media (max-width: 900px) {
+  /* small cards slide sideways, so the list itself is on the first screen */
+  #voyage-v2pages-root .v2-leads-kpis { display: flex !important; overflow-x: auto; gap: 8px !important; margin: 0 -10px 14px !important; padding: 0 10px 4px; scroll-snap-type: x proximity; }
+  #voyage-v2pages-root .v2-lead-kpi { flex: 0 0 142px; padding: 12px 14px; scroll-snap-align: start; }
+  #voyage-v2pages-root .v2-page-title { font-size: 34px !important; }
+  #voyage-v2pages-root .v2-deal-hero { padding: 22px 18px 26px; }
+  #voyage-v2pages-root .v2-page-header .v2-cta { justify-content: center; font-size: 15px !important; min-height: 46px; }
+}
+#voyage-v2pages-root .v2-page.v2-home { max-width: none; }
+body.ve-sidebar-hidden #voyage-v2pages-root .v2-page { margin-left: auto; margin-right: auto; }
+@media (max-width: 900px) { #voyage-v2pages-root .v2-filter-bar { flex-wrap: wrap; }#voyage-v2pages-root .v2-filter-search { flex: 1 1 100%; min-height: 46px; } }
+/* phone: move the scenery right, clear of the lines of text */
+@media (max-width: 900px) { .vg-hero { overflow-x: clip; }.vg-hero .vg-scene { width: 134%; } }

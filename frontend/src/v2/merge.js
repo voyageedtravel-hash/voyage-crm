@@ -93,7 +93,7 @@ export function mergeDeal(base, patch, current) {
   return { patch: out, clashes, view: { ...current, ...quoteTopLevel(c.doc.quotes.find((q) => q.id === o.activeId) || c.doc.quotes[0]), quotes: c.doc.quotes, activeQuoteId: (c.doc.quotes.find((q) => q.id === o.activeId) || c.doc.quotes[0]).id } };
 }
 
-const NAMES = { hotelVendors: 'hotels', flightVendors: 'flights', landVendors: 'land package', visaVendors: 'visa', cabVendors: 'cabs', trainVendors: 'trains', cruiseVendors: 'cruise', insuranceVendors: 'insurance', clientPayments: 'payments', pricingRows: 'custom services', travellers: 'travellers', jd: 'Joining Direct groups', stage: 'stage', status: 'stage', opsChecklist: 'checklist' };
+const NAMES = { hotelVendors: 'hotels', flightVendors: 'flights', landVendors: 'land package', visaVendors: 'visa', cabVendors: 'cabs', otherVendors: 'other services', trainVendors: 'trains', cruiseVendors: 'cruise', insuranceVendors: 'insurance', clientPayments: 'payments', pricingRows: 'custom services', travellers: 'travellers', jd: 'Joining Direct groups', stage: 'stage', status: 'stage', opsChecklist: 'checklist' };
 export const clashText = (clashes) => [...new Set(clashes.map((p) => {
   const keys = p.replace(/\[[^\]]*\]/g, '.').split('.').filter(Boolean);
   const k = keys.find((x) => NAMES[x]);

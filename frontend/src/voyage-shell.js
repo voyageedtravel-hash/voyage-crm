@@ -19,6 +19,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Icon } from './v2/VegaUI';
 
 const NAV_SECTIONS = [
   {
@@ -120,6 +121,12 @@ function Sidebar() {
     });
     return () => observer.disconnect();
   }, [detectActiveScreen]);
+
+  useEffect(() => {
+    const on = (e) => setActiveKey(e.detail.key);
+    window.addEventListener('voyage:route', on);
+    return () => window.removeEventListener('voyage:route', on);
+  }, []);
 
   /**
    * Click a nav item — find matching button in the existing App.js
@@ -255,7 +262,7 @@ function Sidebar() {
                 type="button"
                 data-nav-key={item.key}
               >
-                <span className="v-sb-item-icon">{item.icon}</span>
+                <span className="v-sb-item-icon"><Icon name={item.key} /></span>
                 <span className="v-sb-item-label">{item.label}</span>
                 {item.badge && <span className="v-sb-item-badge">{item.badge}</span>}
               </button>
@@ -263,6 +270,8 @@ function Sidebar() {
           </div>
         </React.Fragment>
       ))}
+
+      <button type="button" className="v-sb-old" onClick={() => { localStorage.setItem('voyage:v2pages', localStorage.getItem('voyage:v2pages') === 'off' ? 'on' : 'off'); window.location.reload(); }}>{localStorage.getItem('voyage:v2pages') === 'off' ? 'Back to the new CRM' : 'Open the old CRM'}</button>
 
       <div className="v-sb-user">
         <div className="v-sb-user-avatar">V</div>

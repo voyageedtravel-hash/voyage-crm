@@ -2,7 +2,7 @@
 export const QUOTE_FIELDS = [
   'destination', 'travelDates', 'adults', 'children', 'infants', 'nights',
   'hotelVendors', 'flightVendors', 'cruiseVendors', 'landVendors',
-  'trainVendors', 'cabVendors', 'visaVendors', 'insuranceVendors', 'activityVendors', 'transferVendors',
+  'trainVendors', 'cabVendors', 'otherVendors', 'visaVendors', 'insuranceVendors', 'activityVendors', 'transferVendors',
   'jd', 'useTiers', 'tiers', 'occupancyPricingRows', 'pricingRows', 'paxPricingMode',
   'aiItineraryText', 'aiItineraryVibe',
   'cancellationRules', 'cancellationNotes', 'quoteValidTill',
