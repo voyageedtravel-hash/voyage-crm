@@ -99,3 +99,28 @@ export function dayNumbers(days, tripStart) {
 /** Bullet lines joined into sentences, so they do not run into each other. */
 export const joinLines = (lines) => lines.map((l) => l.trim().replace(/^[-–—•*\s]+/, '')).filter(Boolean)
   .map((l, i, a) => (i < a.length - 1 && !/[.!?:;,]$/.test(l) && /^[A-Z]/.test(a[i + 1]) ? l + '.' : l)).join(' ');
+
+const LONG_DATE = /(?:^|\s)[-–—]?\s*((?:mon|tue|wed|thu|fri|sat|sun)[a-z]*day)?,?\s*\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{4}\s*[-–—]?/i;
+/** One day's text -> { date (as typed), title, lines }. */
+export function parseDay(text) {
+  const lines = String(text || '').split('\n').map((l) => l.replace(/\*\*/g, '').trim()).filter(Boolean);
+  let head = (lines.shift() || '').replace(/^[#*>_\s-]*(?:day[\s-]*\d+|\d+(?:st|nd|rd|th)?\s+day)\b\s*[:|\-–—.]*\s*/i, '');
+  let date = '';
+  const dh = dateHeading(head);
+  if (dh) { date = dh.date; head = dh.rest; }
+  const paren = !date && head.match(/^\(([^)]{3,30})\)\s*[:\-–]?\s*(.*)$/);
+  if (paren) { date = paren[1]; head = paren[2]; }
+  const long = !date && head.match(LONG_DATE);
+  if (long) { date = long[0].replace(/^[\s\-–—]+|[\s\-–—]+$/g, ''); head = head.replace(LONG_DATE, ' ').replace(/^\s*[-–—:]+\s*/, '').trim(); }
+  let body = lines.map((l) => l.replace(/^[-–—•*·▪●✓✔\s]+/, '')).filter(Boolean);
+  if (!date && body[0]) { const d2 = dateHeading(body[0]); if (d2 && !d2.rest) { date = d2.date; body = body.slice(1); } }
+  if (!head.replace(/[-–—:\s]/g, '')) head = (body.shift() || '');
+  // A whole day typed as one long line: first sentence is the title.
+  if (head.length > 90) {
+    const cut = head.slice(0, 90), dot = cut.lastIndexOf('. '), at = dot > 30 ? dot + 1 : Math.max(cut.lastIndexOf(' '), 30);
+    body.unshift(head.slice(at).trim()); head = head.slice(0, at);
+  }
+  // Long paragraphs read better as short lines.
+  body = body.flatMap((l) => (l.length > 220 ? l.replace(/([.!?])\s+(?=[A-Z])/g, "$1\n").split("\n") : [l]));
+  return { date, title: head.trim().replace(/[.:]$/, ''), lines: body };
+}

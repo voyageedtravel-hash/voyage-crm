@@ -19,6 +19,10 @@ import { mergeDeal, clashText } from './merge';
 import { useBook } from './books';
 import { accountsBook, vendorNotesBook } from './accounts';
 import VendorSelect from './VendorSelect';
+import { buildSignatureProposal } from './luxuryProposal';
+import { zoneOf } from './sky';
+import { shade } from './skyBook';
+import { LuxuryPackage, LuxuryFares, LuxuryStage, saveFlyer, fareColumns, cleanCover } from './LuxuryFlyers';
 import { vendorsBook, supplierName } from './vendors';
 import { splitDays, introText, dateHeading, dayNumbers, joinLines } from './days';
 import { JDQuestion, JDPanel } from './JoiningDirect';
@@ -1836,6 +1840,10 @@ const downloadCSV = (filename, rows) => {
 
 /* ─── LEADS PAGE ─────────────────────────────────────── */
 
+// At this width the detail panel drops below the whole list, out of sight, so
+// a tap must open the record itself. Matches the 1200px rule in the CSS.
+const isStackedList = () => window.matchMedia('(max-width: 1200px)').matches;
+
 function LeadsV2({ leads, onDealClick, mode = 'active', onLeadCreated }) {
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
@@ -2262,7 +2270,7 @@ function LeadsV2({ leads, onDealClick, mode = 'active', onLeadCreated }) {
                 <div
                   key={l._id}
                   className={`v2-lead-card ${isSelected ? 'selected' : ''}`}
-                  onClick={() => setSelectedId(l._id)}
+                  onClick={() => { setSelectedId(l._id); if (isStackedList()) onDealClick(l); }}
                   style={{ gridTemplateColumns: '90px 1fr auto' }}
                 >
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
@@ -2315,7 +2323,7 @@ function LeadsV2({ leads, onDealClick, mode = 'active', onLeadCreated }) {
 
         {/* Right detail panel */}
         {selected ? (
-          <div className="v2-lead-detail">
+          <div className="v2-lead-detail v2-side-only">
             <div className="v2-detail-head">
               <div className="v2-detail-head-top">
                 <span className="v2-detail-head-chip">◆ {categorize(selected).toUpperCase()} LEAD</span>
@@ -2407,7 +2415,7 @@ function LeadsV2({ leads, onDealClick, mode = 'active', onLeadCreated }) {
             </div>
           </div>
         ) : (
-          <div className="v2-lead-detail" style={{ padding: 40, textAlign: 'center', color: '#6b7a99' }}>
+          <div className="v2-lead-detail v2-side-only" style={{ padding: 40, textAlign: 'center', color: '#6b7a99' }}>
             Select a lead to see details
           </div>
         )}
@@ -2733,16 +2741,21 @@ function buildMapboxRouteURL(resolved, W, H) {
 // SVG map (correct India boundary, brochure style, transport icons on
 // route lines, cruise loops, curved return legs, only visited countries
 // in vibrant colour). The <img> loads the SVG directly — no PNG needed.
-function buildRouteMapBlockV2(deal) {
+function routeMapOf(deal) {
   const stops = extractRouteStopsForMapV2(deal);
-  if (stops.length < 2) return '';
+  if (stops.length < 2) return null;
   const resolved = stops.map((s) => {
     const co = coordsForStopV2(s.name);
     return co ? { name: s.name, lat: co[0], lng: co[1], mode: s.mode || 'car' } : null;
   }).filter(Boolean);
-  if (resolved.length < 2) return '';
+  if (resolved.length < 2) return null;
+  return { resolved, names: resolved.map((s) => s.name), url: `${apiBase()}/api/route-map?width=900&height=620&stops=${encodeURIComponent(JSON.stringify(resolved))}` };
+}
 
-  const url = `${apiBase()}/api/route-map?width=900&height=620&stops=${encodeURIComponent(JSON.stringify(resolved))}`;
+function buildRouteMapBlockV2(deal) {
+  const map = routeMapOf(deal);
+  if (!map) return '';
+  const { resolved, url } = map;
   const routeList = resolved.map((s, i) => `<b>${i + 1}.</b> ${escHtml(s.name)}`).join(' &nbsp;→&nbsp; ');
   return `<div style="background:#fff;border:1px solid #e3eaf7;border-radius:16px;padding:20px;margin:16px 0;box-shadow:0 3px 14px rgba(13,27,62,.06)">
     <div style="font-size:11px;letter-spacing:2px;color:#c9961a;font-weight:800;margin-bottom:12px">🗺 YOUR ROUTE</div>
@@ -2843,8 +2856,13 @@ function extractRouteStopsForMapV2(deal) {
     }
     if (c.portOfDisembarkation) events.push({ date: c.checkOut || '', city: c.portOfDisembarkation, mode: 'cruise' });
   });
+  // Flights and hotels already say where and when. A package's city and the
+  // places named in its text only add stops that are missing.
+  const nameKey = (c) => String(c || '').toLowerCase().trim();
+  const known = new Set(events.map((e) => nameKey(e.city)));
+  const isKnown = (c) => [...known].some((k) => k === nameKey(c) || k.startsWith(nameKey(c) + ' ') || k.endsWith(' ' + nameKey(c)));
   (deal.landVendors || []).forEach((l) => {
-    if (l.city) events.push({ date: l.startDate || '', city: l.city, mode: 'car' });
+    if (l.city && !isKnown(l.city)) events.push({ date: l.startDate || '', city: l.city, mode: 'car' });
     // Intermediate cities from a land package's day-wise itinerary text.
     // A Bali DMC package saying "Day 3: Ubud → Kuta beach" adds Ubud and
     // Kuta between start and end dates.
@@ -2852,13 +2870,19 @@ function extractRouteStopsForMapV2(deal) {
     if (text) {
       const cities = scanTextForKnownCities(text);
       cities.forEach((city, i) => {
-        if (String(city.name).toLowerCase() === String(l.city || '').toLowerCase()) return;
+        if (nameKey(city.name) === nameKey(l.city) || isKnown(city.name)) return;
         const baseDate = l.startDate || '';
         events.push({ date: baseDate + ' ' + String(i + 1).padStart(2, '0'), city: city.name, mode: 'car' });
       });
     }
   });
-  events.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
+  // Dates are typed in several formats, so sort on the day itself. An undated
+  // stop goes just after the trip starts, not before the first flight.
+  const at = events.map((e) => dayNo(e.date)).filter((n) => n != null);
+  const first = at.length ? Math.min(...at) : 0;
+  const when = (e) => { const n = dayNo(e.date); return n == null ? first + 0.5 : n; };
+  const step = (e) => Number((String(e.date).match(/ (\d{2})$/) || [])[1]) || 0;
+  events.sort((a, b) => when(a) - when(b) || step(a) - step(b));
   const stops = [];
   events.forEach((e) => {
     if (!e.city) return;
@@ -2867,7 +2891,7 @@ function extractRouteStopsForMapV2(deal) {
       if (e.mode && !last.mode) last.mode = e.mode;
       return;
     }
-    stops.push({ name: e.city, mode: e.mode || 'car' });
+    stops.push({ name: String(e.city).replace(/(^|[\s(-])([a-z])/g, (m, x, y) => x + y.toUpperCase()), mode: e.mode || 'car' });
   });
   if (stops.length) stops[0].mode = null;
   return stops;
@@ -3692,7 +3716,11 @@ function pickFallbackCoverV2(deal) {
     almaty:    origin + '/hero/almaty.jpg',
     uk:        origin + '/hero/uk.jpg',
     coorg:     origin + '/hero/coorg.jpg',
+    canada:    origin + '/hero/canada.jpg',
+    australia: origin + '/hero/australia.jpg',
   };
+  if (/canada|toronto|vancouver|banff|montreal|niagara/.test(_all)) return HERO.canada;
+  if (/australia|sydney|melbourne|brisbane|gold coast|perth/.test(_all)) return HERO.australia;
   // Destination-specific — checked first, matched against destination +
   // flight/hotel/train place data so a typo or generic destination string
   // ("UK visa", "Europe trip") still resolves via the actual itinerary.
@@ -4212,6 +4240,7 @@ function buildProposalHTMLV2(deal, opts) {
 
   const cabBlocks = showH ? cabListHTML(deal, false) : '';
 
+  let mealLine = '';
   const landBlocks = showH ? (function () {
     const allDays = allDayLines;
     const N = allDays.length;
@@ -4246,6 +4275,7 @@ function buildProposalHTMLV2(deal, opts) {
       return t.slice(0, 3);
     };
     const _bC = allDays.filter((d) => isMealIncluded(d, 'breakfast')).length, _lC = allDays.filter((d) => isMealIncluded(d, 'lunch')).length, _dC = allDays.filter((d) => isMealIncluded(d, 'dinner')).length;
+    mealLine = [[_bC, 'breakfast', 's'], [_lC, 'lunch', 'es'], [_dC, 'dinner', 's']].filter(([n]) => n).map(([n, w, e]) => `${n} ${w}${n > 1 ? e : ''}`).join(', ');
     const mealSummary = (_bC || _lC || _dC) ? `<div style="margin:-2px 0 14px;display:flex;gap:8px;flex-wrap:wrap">${[_bC ? `🍳 ${_bC} Breakfast${_bC > 1 ? 's' : ''}` : '', _lC ? `🥗 ${_lC} Lunch${_lC > 1 ? 'es' : ''}` : '', _dC ? `🍽 ${_dC} Dinner${_dC > 1 ? 's' : ''}` : ''].filter(Boolean).map((x) => `<span style="background:#f0faf4;border:1px solid #cfe9d6;color:#15803d;font-size:10px;font-weight:800;border-radius:20px;padding:5px 12px">${x} included</span>`).join('')}</div>` : '';
     const _cards = allDays.map((d, i) => {
       // Strip markdown artifacts from AI-generated text before processing
@@ -4619,6 +4649,55 @@ function buildProposalHTMLV2(deal, opts) {
   const autoIncTextV2 = () => autoIncTextForDealV2(deal);
   const autoExcTextV2 = () => autoExcTextForDealV2(deal, visaIncludedInDealV2);
 
+  if (o.style !== 'classic') {
+    const who = (v, kind) => { if (!isJD) return ''; const { ids } = groupsFor(v, deal, kind); return ids.length < deal.jd.groups.length ? deal.jd.groups.filter((g) => ids.includes(g.id)).map((g) => g.name).join(', ') : ''; };
+    const lastly = (n) => (n > 0 ? 'next day' : '');
+    const flightLeg = (f) => (s) => {
+      const code = String(s.airlineCode || f.airlineCode || '').toUpperCase(), off = dayOffsetV2(s.depTime, s.arrTime);
+      return { from: s.from, fromName: s.fromName, dep: s.depTime, to: s.to, toName: s.toName, arr: s.arrTime, next: lastly(off), carrier: s.airlineName || f.airlineName || lookupAirline(code) || 'Flight', date: fmtDV2(s.date), extra: s.flightNo || s.flightNumber || '' };
+    };
+    const real = (l) => (l || []).filter((s) => s.from || s.to);
+    const rail = (s) => ({ from: s.from, fromName: s.fromStation, dep: s.depTime, to: s.to, toName: s.toStation, arr: s.arrTime, next: lastly(dayOffsetV2(s.depTime, s.arrTime)), carrier: [s.trainName, s.trainNo].filter(Boolean).join(' ') || 'Train', date: s.date ? fmtDV2(s.date) : '', extra: s.classOfTravel || '' });
+    const nightsOf = (a, b, n) => Number(n) || (dayNo(b) > dayNo(a) ? dayNo(b) - dayNo(a) : 0);
+    const jdRows = (total) => jdSplit(deal, total).rows.map((r) => ({ name: r.group.name, amount: r.sell, sub: r.types.map((t) => `${t.count} ${t.type}${t.count > 1 ? (t.type === 'Child' ? 'ren' : 's') : ''}${t.count > 1 && t.sell ? `, ₹${Math.round(t.pp).toLocaleString('en-IN')} each` : ''}`).join(', ') }));
+    const price = !(sell > 0) ? null
+      : _jdPrice ? { label: _jdTotal === sell ? 'Total package price' : 'Total package price, starting from', amount: _jdTotal, note: `${pax}. Each group pays only for the flights, nights and services it uses.`, rows: jdRows(_jdTotal), total: { name: `Total for ${groupPax(sumPax(deal.jd.groups))} travellers`, amount: _jdTotal } }
+      : _useOcc ? { label: 'Package price', amount: _occTotal, note: pax, rows: _occRows.map((r) => ({ name: r.cat.replace(' — ', ', '), sub: `${r.count} × ₹${r.pp.toLocaleString('en-IN')} per person`, amount: r.count * r.pp })) }
+      : _fromPP ? { label: 'Starting from, per person', amount: _fromPP, note: `${_tiers.length} stay options. ${pax}`, rows: [] }
+      : { label: 'Price per person', amount: _perPax || sell, note: totalPax > 1 ? `Total package ₹${sell.toLocaleString('en-IN')} for ${pax}` : '', rows: [] };
+    const groupStays = (g) => (showH && !_tiers.length ? mergedHotels : []).filter((h) => groupsFor(h, deal, 'hotel').ids.includes(g.id)).map((h) => h.hotelName || h.city).filter(Boolean).join(', ');
+    const joins = !isJD ? [] : deal.jd.groups.map((g) => ({ name: g.name, rows: [
+      ['Travellers', paxText(g)], ['Arrival', g.arr === 'self' ? 'Own ticket' : 'Flight by Voyage-Ed'],
+      ['Joins', [g.joinDate ? fmtDate(g.joinDate) : '', g.joinCity].filter(Boolean).join(', ')],
+      ['Stays', groupStays(g)],
+      ['Leaves', [g.leaveDate ? fmtDate(g.leaveDate) : '', g.leaveCity].filter(Boolean).join(', ')], ['Return', g.dep === 'self' ? 'Own ticket' : 'Flight by Voyage-Ed'],
+    ].filter(([, v]) => v) }));
+    const cut = (from, to) => { const i = legalTC.indexOf(from); return i < 0 ? '' : legalTC.slice(i + from.length, legalTC.indexOf(to, i)); };
+    const geo = (city, country) => {
+      const co = city && coordsForStopV2(city);
+      if (!co) return null;
+      const key = Object.keys(CITY_COUNTRY).find((k) => String(city).toLowerCase().includes(k));
+      return { lat: co[0], lng: co[1], name: String(city).split(/\s+(?:and|&)\s+|,/i)[0].trim(), zone: zoneOf(country || (key && CITY_COUNTRY[key]), co[1]) || zoneOf(key && CITY_COUNTRY[key], co[1]) };
+    };
+    return buildSignatureProposal({
+      sky: o.style !== 'signature', geo, lines: isJD ? deal.jd.groups.map((g) => ({ label: g.name, from: dayNo(g.joinDate), to: dayNo(g.leaveDate) })) : null,
+      deal, ref, origin: window.location.origin, logo: VE_LOGO, bankQR: VE_BANK_QR, cover: cleanCover(cover), paxLine: escHtml(pax), startDay: Number.isFinite(tripStartDay) ? tripStartDay : null,
+      days: landBlocks ? allDayLines : [], dayNums, intro: landBlocks ? aiIntroText : '', price, groups: joins, only: o.mode === 'flightsOnly' ? 'flights' : '',
+      paid: sell > 0 && totRec > 0 ? { received: totRec, refunded: totRef, balance: Math.max(0, (sell - totRef) - (totRec - totRef)) } : null,
+      flights: flights.map((f) => ({ who: who(f, 'flight'), legs: [...real(f.sectors), ...real(f.returnSectors)].map(flightLeg(f)) })),
+      flightNote: flights.some((f) => [...real(f.sectors), ...real(f.returnSectors)].every((s) => !s.depTime && !s.arrTime)) ? 'Exact departure and arrival timings will be confirmed on your final ticket.' : '',
+      trains: trains.map((t) => ({ who: who(t, 'train'), legs: [...real(t.segments), ...real(t.returnSegments)].map(rail) })),
+      hotels: (showH ? mergedHotels : []).map((h) => ({ ...h, view: { name: h.hotelName || 'Hotel', place: [h.city, h.country].filter(Boolean).join(', '), stars: Number(h.starRating) || 0, photo: h.photoUrl, rooms: h._roomsSummary || h.roomCategory || '', meal: mealPlanLabel(h.mealPlan), a: h.checkIn ? fmtDV2(h.checkIn) : '', b: h.checkOut ? fmtDV2(h.checkOut) : '', nights: nightsOf(h.checkIn, h.checkOut, h.nights), who: who(h, 'hotel') } })),
+      cruises: cruises.map((c) => ({ name: c.shipName || c.cruiseLine || 'Cruise', place: c.shipName ? c.cruiseLine : '', photo: c.photoUrl, rooms: [c.cabinCategory, c.deckNumber ? 'Deck ' + c.deckNumber : '', c.cabinNumber ? 'Cabin ' + c.cabinNumber : ''].filter(Boolean).join(', '), meal: [c.portOfEmbarkation, c.portOfDisembarkation].filter(Boolean).join(' to '), a: c.checkIn ? fmtDV2(c.checkIn) : '', b: c.checkOut ? fmtDV2(c.checkOut) : '', nights: nightsOf(c.checkIn, c.checkOut), who: who(c, 'cruise'), text: c.itinerary || '' })),
+      cabs: (cabBlocks ? deal.cabVendors || [] : []).map((c) => ({ title: cabTitle(c).replace(' · ', ', '), route: [c.pickup, c.drop].filter(Boolean).join(' to '), when: cabWhen(c).replace(' · ', ', '), who: who(c, 'cab') })),
+      tiers: _tiers.map((t) => { const tot = Number(t.totalPrice) || 0, hs = (t.hotels || []).filter((h) => h.hotelName || h.photoUrl); return { label: t.label || `${t.star} star`, booked: !!t.booked, photo: (hs.find((h) => h.photoUrl) || {}).photoUrl, hotels: hs.map((h) => ({ name: h.hotelName || 'Hotel', sub: [h.city, h.roomCategory].filter(Boolean).join(', ') })), rows: !tot || !o.showPrice ? [] : isJD ? jdRows(tot) : [{ name: totalPax > 0 ? 'Per person' : 'Total', amount: totalPax > 0 ? tot / totalPax : tot, sub: totalPax > 1 ? `Total ₹${tot.toLocaleString('en-IN')}` : '' }] }; }),
+      inc: o.incText != null ? o.incText : autoIncTextV2(), exc: o.excText != null ? o.excText : autoExcTextV2(),
+      travellers: totalPax, askPrice: !(sell > 0), map: routeMapOf(deal), meals: landBlocks && mealLine ? `Meals in this plan: ${mealLine}.` : '',
+      cancelTable: STATIC_CANCEL_TABLE, legal: cut('color:#4a5772">', '</div>\n  </div>\n  <div id="ve-accept"'), acceptScript: `<script>${cut('<script>', '</' + 'script>').replace(/[✅⚠️]+\s*/gu, '')}</` + 'script>',
+      acceptWA, qrURL,
+    });
+  }
+
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Voyage-Ed Proposal — ${escHtml(deal.destination)}</title>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -4650,7 +4729,7 @@ a[href^="#"]:hover{background:#eef3fc}
   <div class="ve-print-footer" aria-hidden="true">Voyage-Ed Travels  ·  +91 70096 59048  ·  enquiry@voyage-ed.com  ·  voyage-ed.com</div>
   <div id="veHero" style="position:relative;height:96vh;min-height:640px;overflow:hidden;background:#0d1b3e;display:flex;flex-direction:column;justify-content:flex-end">
     <img src="${cover}" alt="" crossorigin="anonymous" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;z-index:0;display:block"/>
-    <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,21,48,.25),rgba(10,21,48,.78) 75%);z-index:1"></div>
+    <div style="position:absolute;inset:0;z-index:1">${shade([[0, 0.25], [0.75, 0.78], [1, 0.78]], '#0a1530')}</div>
     <div style="position:absolute;top:26px;left:28px;background:#fff;border-radius:12px;padding:8px 16px;z-index:2"><img src="${VE_LOGO}" style="height:42px;display:block" alt="Voyage-Ed Travels"/></div>
     <div style="position:relative;padding:34px 40px 40px;color:#fff;z-index:2">
       <h1 style="font-size:52px;line-height:1.05;margin-bottom:8px">Trip to ${escHtml(deal.destination) || 'Your Dream Destination'}</h1>
@@ -5416,7 +5495,7 @@ function buildCombinedProposalHTMLV2(deals) {
     return `<div style="background:#fff;border:2px solid ${idx === 0 ? '#c9961a' : '#e3eaf7'};border-radius:16px;overflow:hidden;margin-bottom:20px;box-shadow:0 4px 14px rgba(15,35,80,.06)">
       <div style="position:relative;height:170px;overflow:hidden">
         ${cover ? `<img src="${escHtml(cover)}" style="width:100%;height:100%;object-fit:cover" onerror="this.style.display='none'"/>` : `<div style="background:linear-gradient(135deg,#0d1b3e,#1a3060);height:100%"></div>`}
-        <div style="position:absolute;inset:0;background:linear-gradient(to bottom,rgba(8,17,40,.1) 0%,rgba(8,17,40,.85) 100%)"></div>
+        <div style="position:absolute;inset:0">${shade([[0, 0.1], [1, 0.85]], '#081128')}</div>
         <div style="position:absolute;top:14px;left:14px;background:${badgeColor};color:#fff;font-size:10px;font-weight:800;letter-spacing:1.5px;padding:5px 12px;border-radius:20px">${badge}</div>
         <div style="position:absolute;bottom:0;left:0;right:0;padding:16px 22px;color:#fff">
           <div style="font-family:Georgia,serif;font-size:24px;font-weight:700;line-height:1.15">${escHtml(dest)}</div>
@@ -7267,6 +7346,16 @@ function ProposalBuilderModal({ deal: initialDeal, allLeads, onClose, onDealUpda
   const [propFlights, setPropFlights] = useState(_pd.flights || 'with'); // with | without | only
   const [propShowPrice, setPropShowPrice] = useState(_pd.showPrice != null ? _pd.showPrice : true);
   const [propCoverUrl, setPropCoverUrl] = useState(_pd.coverUrl || '');
+  // An uploaded cover stays on this device, so the deal itself stays small.
+  const coverKey = `voyage:cover:${initialDeal._id}`;
+  const [propCoverPhoto, setPropCoverPhoto] = useState(() => { try { return localStorage.getItem(coverKey) || ''; } catch { return ''; } });
+  const setCoverPhoto = (data) => { setPropCoverPhoto(data); try { if (data) localStorage.setItem(coverKey, data); else localStorage.removeItem(coverKey); } catch { /* storage full: still used for this PDF */ } };
+  const onCoverFile = async (e) => {
+    const file = e.target.files && e.target.files[0]; e.target.value = '';
+    if (!file) return;
+    try { setCoverPhoto(await pkgCompressImage(file, 1800, 0.86)); } catch { window.veToast && window.veToast('Could not read this photo. Try a JPG or PNG.', 'warning'); }
+  };
+  const [propStyle, setPropStyle] = useState(_pd.style || 'sky'); // sky | signature | classic
   const [propInc, setPropInc] = useState(_pd.incText != null ? _pd.incText : null); // null = auto
   const [propExc, setPropExc] = useState(_pd.excText != null ? _pd.excText : null);
   const [propCancelMode, setPropCancelMode] = useState(_pd.cancelMode || 'static');
@@ -7470,7 +7559,7 @@ No preamble, no markdown, just JSON.`,
     // them back instead of resetting. Fire-and-forget — don't block PDF
     // generation on the network round-trip.
     const defaults = {
-      flights: propFlights, showPrice: propShowPrice, coverUrl: propCoverUrl.trim(),
+      flights: propFlights, showPrice: propShowPrice, coverUrl: propCoverUrl.trim(), style: propStyle,
       incText: propInc, excText: propExc,
       cancelMode: propCancelMode, cancelCustom: propCancelCustom,
       days: propDays,
@@ -7481,7 +7570,8 @@ No preamble, no markdown, just JSON.`,
     openProposalV2(deal, {
       mode: propFlights === 'without' ? 'withoutFlights' : propFlights === 'only' ? 'flightsOnly' : 'full',
       showPrice: propShowPrice,
-      coverUrl: propCoverUrl.trim(),
+      style: propStyle,
+      coverUrl: propCoverPhoto || propCoverUrl.trim(),
       incText: propInc, excText: propExc,
       days: propDays,
     });
@@ -7518,7 +7608,20 @@ No preamble, no markdown, just JSON.`,
           <span style={{ fontSize: 13, fontWeight: 600, color: '#1a2c52' }}>Show selling price {propShowPrice && sell > 0 && <b style={{ color: '#15803d' }}>(₹{sell.toLocaleString('en-IN')})</b>}</span>
         </label>
 
-        <div style={{ fontSize: 11, fontWeight: 700, color: '#5a6b8c', letterSpacing: .5, marginBottom: 6 }}>COVER PHOTO URL <span style={{ fontWeight: 400 }}>(optional — paste any image link)</span></div>
+        <div style={{ fontSize: 11, fontWeight: 700, color: '#5a6b8c', letterSpacing: .5, marginBottom: 6 }}>PDF DESIGN</div>
+        <div role="group" aria-label="PDF design" style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+          {[['sky', 'Night Sky (new)'], ['signature', 'Signature'], ['classic', 'Classic (old)']].map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={propStyle === id} onClick={() => setPropStyle(id)} style={{ flex: 1, background: propStyle === id ? '#0d1b3e' : '#f4f7fc', color: propStyle === id ? '#fff' : '#334e82', border: '1px solid ' + (propStyle === id ? '#0d1b3e' : '#d4e0f5'), borderRadius: 10, padding: '10px 8px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>{label}</button>
+          ))}
+        </div>
+
+        <div style={{ fontSize: 11, fontWeight: 700, color: '#5a6b8c', letterSpacing: .5, marginBottom: 6 }}>COVER PHOTO</div>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
+          <img src={propCoverPhoto || propCoverUrl.trim() || cleanCover(pickFallbackCoverV2(deal))} alt="Cover preview" style={{ width: 54, height: 76, objectFit: 'cover', borderRadius: 6, background: '#d4e0f5' }} />
+          <label style={{ background: '#0d1b3e', color: '#fff', borderRadius: 10, padding: '10px 14px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}><span style={{ color: '#fff' }}>Upload photo</span><input type="file" accept="image/*" aria-label="Upload cover photo" onChange={onCoverFile} style={{ display: 'none' }} /></label>
+          {propCoverPhoto && <button type="button" onClick={() => setCoverPhoto('')} style={{ background: 'none', border: 'none', color: '#b91c1c', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Remove</button>}
+        </div>
+        <div style={{ fontSize: 11, fontWeight: 700, color: '#5a6b8c', letterSpacing: .5, marginBottom: 6 }}>OR A PHOTO LINK <span style={{ fontWeight: 400 }}>(optional)</span></div>
         <input value={propCoverUrl} onChange={(e) => setPropCoverUrl(e.target.value)} placeholder="https://... (blank = auto/premium cover)" style={{ width: '100%', background: '#f4f7fc', border: '1px solid #d4e0f5', borderRadius: 10, padding: '10px 13px', fontSize: 12, outline: 'none', marginBottom: 18 }} />
 
         {deal.aiItineraryText && (
@@ -14373,57 +14476,8 @@ function ClientsV2({ leads, onDealClick }) {
   }, [clients, search]);
 
   const selected = filtered.find((c) => c.key === selectedKey) || filtered[0] || null;
-
-  return (
-    <main className="v2-page">
-      <div className="v2-page-header">
-        <div>
-          <h1 className="v2-page-title">Clients</h1>
-          <p className="v2-page-sub">Every client derived from your leads &amp; deals · {clients.length} total</p>
-        </div>
-      </div>
-
-      <div className="v2-filter-bar">
-        <input type="text" className="v2-filter-search" placeholder="Search name or phone…" value={search} onChange={(e) => setSearch(e.target.value)} />
-      </div>
-
-      <div className="v2-leads-layout">
-        <div className="v2-leads-list">
-          <div className="v2-leads-list-head">
-            <h3 className="v2-leads-list-title">All Clients <span className="v2-leads-count">{filtered.length}</span></h3>
-          </div>
-          {filtered.length === 0 ? (
-            <div style={{ padding: '32px 0', color: '#6b7a99', fontSize: 13, textAlign: 'center' }}>No clients found.</div>
-          ) : (
-            filtered.map((c) => (
-              <div
-                key={c.key}
-                className={`v2-lead-card ${selected && selected.key === c.key ? 'selected' : ''}`}
-                onClick={() => setSelectedKey(c.key)}
-              >
-                <div className="v2-lead-avatar" style={{ background: avatarGradient(c.name) }}>{initialsOf(c.name)}</div>
-                <div className="v2-lead-main">
-                  <div className="v2-lead-namerow">
-                    <span className="v2-lead-name">{c.name}</span>
-                    {c.bookedCount > 0 && <span className="v2-chip vip">{c.bookedCount} BOOKED</span>}
-                  </div>
-                  <div>
-                    {c.phone && <span className="v2-lead-phone">{c.phone}</span>}
-                    {c.email && <span className="v2-lead-source">{c.email}</span>}
-                  </div>
-                  <div className="v2-lead-trip">{c.deals.length} {c.deals.length === 1 ? 'enquiry/deal' : 'enquiries/deals'} on file</div>
-                </div>
-                <div className="v2-lead-meta">
-                  <div className="v2-lead-value">{fmtINR(c.totalValue)}</div>
-                  <div className="v2-lead-time">{fmtINR(c.totalPaid)} paid</div>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        {selected && (
-          <div className="v2-lead-detail">
+  const detailOf = (selected, cls) => (
+          <div className={`v2-lead-detail ${cls}`}>
             <div className="v2-detail-head">
               <div className="v2-detail-head-top">
                 <span className="v2-detail-head-chip">Client</span>
@@ -14450,7 +14504,59 @@ function ClientsV2({ leads, onDealClick }) {
               </div>
             </div>
           </div>
-        )}
+  );
+
+  return (
+    <main className="v2-page">
+      <div className="v2-page-header">
+        <div>
+          <h1 className="v2-page-title">Clients</h1>
+          <p className="v2-page-sub">Every client derived from your leads &amp; deals · {clients.length} total</p>
+        </div>
+      </div>
+
+      <div className="v2-filter-bar">
+        <input type="text" className="v2-filter-search" placeholder="Search name or phone…" value={search} onChange={(e) => setSearch(e.target.value)} />
+      </div>
+
+      <div className="v2-leads-layout">
+        <div className="v2-leads-list">
+          <div className="v2-leads-list-head">
+            <h3 className="v2-leads-list-title">All Clients <span className="v2-leads-count">{filtered.length}</span></h3>
+          </div>
+          {filtered.length === 0 ? (
+            <div style={{ padding: '32px 0', color: '#6b7a99', fontSize: 13, textAlign: 'center' }}>No clients found.</div>
+          ) : (
+            filtered.map((c) => (
+              <React.Fragment key={c.key}>
+              <div
+                className={`v2-lead-card ${selected && selected.key === c.key ? 'selected' : ''}`}
+                onClick={() => setSelectedKey(isStackedList() && selectedKey === c.key ? null : c.key)}
+              >
+                <div className="v2-lead-avatar" style={{ background: avatarGradient(c.name) }}>{initialsOf(c.name)}</div>
+                <div className="v2-lead-main">
+                  <div className="v2-lead-namerow">
+                    <span className="v2-lead-name">{c.name}</span>
+                    {c.bookedCount > 0 && <span className="v2-chip vip">{c.bookedCount} BOOKED</span>}
+                  </div>
+                  <div>
+                    {c.phone && <span className="v2-lead-phone">{c.phone}</span>}
+                    {c.email && <span className="v2-lead-source">{c.email}</span>}
+                  </div>
+                  <div className="v2-lead-trip">{c.deals.length} {c.deals.length === 1 ? 'enquiry/deal' : 'enquiries/deals'} on file</div>
+                </div>
+                <div className="v2-lead-meta">
+                  <div className="v2-lead-value">{fmtINR(c.totalValue)}</div>
+                  <div className="v2-lead-time">{fmtINR(c.totalPaid)} paid</div>
+                </div>
+              </div>
+              {selectedKey === c.key && detailOf(c, 'v2-inline-only')}
+              </React.Fragment>
+            ))
+          )}
+        </div>
+
+        {selected && detailOf(selected, 'v2-side-only')}
       </div>
     </main>
   );
@@ -16231,6 +16337,34 @@ function emptyHotel() {
   return { name: '', photo: '', stars: 4, room: '', mealPlan: 'CP', inclusions: '', nights: '' };
 }
 
+// Shared by both flyer kinds: size, colour, cover photo and saving.
+function useLuxury(name) {
+  const refs = React.useRef([]);
+  const [design, setDesign] = React.useState('luxury'); // luxury | classic
+  const [size, setSize] = React.useState('post');
+  const [tone, setTone] = React.useState('white');
+  const [photo, setPhoto] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const onPhoto = async (file) => {
+    if (!file) return;
+    try { setPhoto(await pkgCompressImage(file, 2200, 0.9)); } catch { window.veToast && window.veToast('Could not read this photo. Try a JPG or PNG.', 'warning'); }
+  };
+  const onSave = async () => {
+    setBusy(true);
+    try { const n = await saveFlyer(refs, size, `voyage-ed-${String(name || 'flyer').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${size}`); window.veToast && window.veToast(`${n} image${n > 1 ? 's' : ''} downloaded ✓`, 'success'); }
+    catch (e) { window.veToast && window.veToast('Could not make the image: ' + (e.message || 'try again'), 'warning'); }
+    setBusy(false);
+  };
+  const picker = (
+    <div role="group" aria-label="Flyer design" style={{ display: 'inline-flex', gap: 4, background: '#f4f7fc', padding: 4, borderRadius: 10, marginBottom: 12 }}>
+      {[['luxury', 'Luxury (new)'], ['classic', 'Classic (old)']].map(([id, label]) => (
+        <button key={id} type="button" aria-pressed={design === id} onClick={() => setDesign(id)} style={{ background: design === id ? '#0d1b3e' : 'transparent', color: design === id ? '#fff' : '#334e82', border: 'none', borderRadius: 8, padding: '7px 14px', cursor: 'pointer', fontSize: 12, fontWeight: 700 }}>{label}</button>
+      ))}
+    </div>
+  );
+  return { on: design === 'luxury', picker, photo, page: { size, tone, refs }, stage: { size, setSize, tone, setTone, onPhoto, busy, onSave } };
+}
+
 function PackageFlyerContent() {
   const [pkg, setPkg] = React.useState({
     destination: 'Bali',
@@ -16258,6 +16392,7 @@ function PackageFlyerContent() {
 
   const theme = pkgThemeFor(pkg.destination);
   const heroUrl = theme.hero ? (window.location.origin + theme.hero) : '';
+  const lux = useLuxury('package-' + (pkg.destination || 'trip'));
 
   const set = (k, v) => setPkg((p) => ({ ...p, [k]: v }));
   const setFlight = (arrKey, idx, key, val) => setPkg((p) => {
@@ -16575,6 +16710,9 @@ function PackageFlyerContent() {
 
       {/* ═════ RIGHT: PREVIEW + DOWNLOAD ═════ */}
       <div>
+        {lux.picker}
+        {lux.on && <LuxuryStage {...lux.stage} count={2}><LuxuryPackage pkg={pkg} groups={getFlightsToRender()} photo={lux.photo || cleanCover(heroUrl)} {...lux.page} /></LuxuryStage>}
+        <div style={{ display: lux.on ? 'none' : 'block' }}>
         <div style={{ display: 'flex', gap: 8, marginBottom: 10, alignItems: 'center' }}>
           <select value={outputSize} onChange={(e) => setOutputSize(e.target.value)} disabled={downloading}
             style={{ background: '#fff', color: '#0d1b3e', border: '1.5px solid #c9961a', borderRadius: 10, padding: '9px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
@@ -16717,6 +16855,7 @@ function PackageFlyerContent() {
             </div>
           </div>
         </div>
+        </div>
       </div>
     </div>
   );
@@ -16736,6 +16875,7 @@ function FlyerStudioPage() {
   const [outputSize, setOutputSize] = React.useState('post'); // post | story | square | native
   const [err, setErr] = React.useState('');
   const flyerRef = React.useRef(null);
+  const lux = useLuxury('fares');
 
   const processFiles = async (files) => {
     setExtracting(true); setErr('');
@@ -16989,6 +17129,7 @@ function FlyerStudioPage() {
                 <button type="button" onClick={() => setShowEdit((v) => !v)} disabled={reviewing} style={{ background: '#fff', color: '#0d1b3e', border: '1.5px solid #c9961a', borderRadius: 10, padding: '9px 18px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>
                   ✏️ Edit
                 </button>
+                {!lux.on && <>
                 <select
                   value={outputSize}
                   onChange={(e) => setOutputSize(e.target.value)}
@@ -17003,6 +17144,7 @@ function FlyerStudioPage() {
                 <button type="button" onClick={downloadJPEG} disabled={downloading} style={{ background: 'linear-gradient(135deg,#15803d,#22a04e)', color: '#fff', border: 'none', borderRadius: 10, padding: '9px 20px', fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>
                   {downloading ? '⏳ Making JPEG…' : '✅ Confirm & Download JPEG'}
                 </button>
+                </>}
               </div>
             </div>
 
@@ -17028,12 +17170,14 @@ function FlyerStudioPage() {
             )}
           </div>
 
+          {lux.picker}
+          {lux.on && <LuxuryStage {...lux.stage} count={fareColumns(data.sections, lux.page.size).length}><LuxuryFares data={data} photo={lux.photo || cleanCover(pickFlyerHero(data.sections) || '')} {...lux.page} /></LuxuryStage>}
           {/* Rendered flyer — this element gets exported to JPEG */}
-          <div style={{ background: '#e6ecf6', padding: 14, borderRadius: 14, overflow: 'auto' }}>
+          {!lux.on && <div style={{ background: '#e6ecf6', padding: 14, borderRadius: 14, overflow: 'auto' }}>
             <FlyerTemplateV1 data={data} innerRef={flyerRef} />
-          </div>
+          </div>}
 
-          <div style={{ marginTop: 10, fontSize: 11, color: '#6b7a99', textAlign: 'center' }}>
+          <div style={{ display: lux.on ? 'none' : 'block', marginTop: 10, fontSize: 11, color: '#6b7a99', textAlign: 'center' }}>
             💡 Default: <b>1080×1350</b> (Instagram Post 4:5). Story and Square sizes are available too, ready for WhatsApp, Instagram and email.
           </div>
         </div>
@@ -18628,8 +18772,29 @@ export default function V2Pages() {
       window.__voyagePagesPrevRoute = prev === 'deal' ? (window.__voyagePagesPrevRoute || 'leads') : prev;
       return 'deal';
     });
-    window.scrollTo(0, 0);
   }, []);
+
+  // The V2 overlay scrolls, not the window. Open a deal at its top, and return
+  // to the same place in the list afterwards.
+  const listScroll = React.useRef(0);
+  const inDeal = route === 'deal';
+  React.useLayoutEffect(() => {
+    const box = document.getElementById('voyage-v2pages-root');
+    if (!box) return undefined;
+    box.scrollTop = inDeal ? 0 : listScroll.current;
+    if (inDeal) return undefined;
+    const keep = () => { listScroll.current = box.scrollTop; };
+    box.addEventListener('scroll', keep, { passive: true });
+    return () => box.removeEventListener('scroll', keep);
+  }, [inDeal]);
+  // A different page starts at its top.
+  const lastList = React.useRef(route);
+  React.useLayoutEffect(() => {
+    if (inDeal || lastList.current === route) return;
+    lastList.current = route; listScroll.current = 0;
+    const box = document.getElementById('voyage-v2pages-root');
+    if (box) box.scrollTop = 0;
+  }, [route, inDeal]);
 
   // Expose openDeal globally so nested modals/actions (like Add Destination
   // creating a sibling deal) can jump to the new deal without prop-drilling.

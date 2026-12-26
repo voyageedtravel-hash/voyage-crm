@@ -1,12 +1,14 @@
 import { findVendor, similarVendor, vendorsFor, supplierName, addVendor, vendorsBook } from './vendors';
-test('lists, spellings and one vendor for Deepak / Travelbullz', () => {
+test('lists, spellings and Deepak Bagga and Travelbullz stay separate', () => {
   const n = (s) => vendorsFor(s).map((v) => v.name);
   expect(n('train')).toEqual(['Akbar', 'TBO', 'Eurostar', 'Mintu Bhaiya', 'Traveline', 'Sahitya IRCTC']);
   expect(n('cab')).toEqual(['Flying Sikh']);
-  expect(n('visa')).toEqual(['Akbar', 'Riya', 'Travelbullz (Deepak Bagga)', 'Vikas Bhandari', 'Direct on website']);
-  expect(n('land')).toEqual(['MyValueTravel', 'Travelbullz (Deepak Bagga)', 'Island Hopper', 'Asian Root', 'Vietnam DMC', 'Rayna', 'Discover Andamans']);
+  expect(n('visa')).toEqual(['Akbar', 'Riya', 'Deepak Bagga / Direct Vacation', 'Vikas Bhandari', 'Direct on website']);
+  expect(n('land')).toEqual(['MyValueTravel', 'Deepak Bagga / Direct Vacation', 'Travelbullz', 'Island Hopper', 'Asian Root', 'Vietnam DMC', 'Rayna', 'Discover Andamans']);
   expect(n('insurance')).toEqual(['MMTB2B', 'Akbar', 'Tripjack', 'Aerticket / Cockpit', 'Chetan', 'TBO']);
-  ['deepak bagga', 'Direct Vacation', 'TRAVEL BULLZ'].forEach((x) => expect(findVendor(x).id).toBe('v_travelbullz'));
+  ['deepak bagga', 'Direct Vacation'].forEach((x) => expect(findVendor(x).id).toBe('v_directvacation'));
+  expect(findVendor('TRAVEL BULLZ').id).toBe('v_travelbullz');
+  expect(similarVendor('Direct Vacatons').id).toBe('v_directvacation');
   expect(findVendor('trip jack').name).toBe('Tripjack');
   expect(similarVendor('Tripjak').name).toBe('Tripjack'); expect(similarVendor('Savaari')).toBe(null); expect(similarVendor('TBO')).toBe(null);
 });

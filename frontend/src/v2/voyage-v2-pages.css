@@ -2957,3 +2957,18 @@ html { scroll-behavior: smooth; scroll-padding-top: 20px; }
   .v2-page-title { font-size: 22px !important; }
   .v2-page { padding: 14px 10px !important; }
 }
+
+/* Lists on narrow screens: a tap opens the record, so the side panel (which
+   would sit below the whole list) is hidden. Clients open under their row. */
+.v2-inline-only { display: none; }
+@media (max-width: 1200px) {
+  .v2-side-only { display: none; }
+  .v2-inline-only { display: block; margin: 4px 0 16px; }
+}
+/* The full-width reset above also stretched the floating V2 Pages button into
+   a bar across the bottom that swallowed taps on the list. */
+@media (max-width: 900px) {
+  body > button { width: auto !important; max-width: none !important; }
+  .v2-lead-card .v2-chip { min-height: 0; align-self: center; }
+  #voyage-v2pages-root .v2-page { padding-bottom: 90px !important; }
+}
