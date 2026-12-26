@@ -108,12 +108,12 @@ export function groupErrors(groups) {
   const out = [];
   (groups || []).forEach((g) => {
     const j = dayNo(g.joinDate), l = dayNo(g.leaveDate);
-    if (groupPax(g) < 1) out.push(`${g.name}: pax daalo`);
-    if (j == null) out.push(`${g.name}: join date daalo`);
-    if (l == null) out.push(`${g.name}: leave date daalo`);
-    if (j != null && l != null && l < j) out.push(`${g.name}: leave date join date se pehle hai`);
+    if (groupPax(g) < 1) out.push(`${g.name}: enter the number of pax`);
+    if (j == null) out.push(`${g.name}: join date is missing`);
+    if (l == null) out.push(`${g.name}: leave date is missing`);
+    if (j != null && l != null && l < j) out.push(`${g.name}: leave date is before the join date`);
   });
-  if (!(groups || []).length) out.push('Kam se kam ek group chahiye');
+  if (!(groups || []).length) out.push('At least one group is needed');
   return out;
 }
 
@@ -320,19 +320,19 @@ export function checkDeal(deal) {
   groupErrors(groups).forEach(warn);
   const p = sumPax(groups);
   if (p.adults !== num(deal.adults) || p.children !== num(deal.children) || p.infants !== num(deal.infants)) {
-    warn(`Groups ka total (${paxText(p)}) query ke pax (${paxText(deal)}) se match nahi karta. Price groups ke hisab se lag raha hai.`);
+    warn(`The groups add up to ${paxText(p)} but the query says ${paxText(deal)}. The price is using the groups.`);
   }
   const using = (g, kinds) => JD_KINDS.filter(([, k]) => kinds.includes(k))
     .flatMap(([key, kind]) => (deal[key] || []).filter((v) => groupsFor(v, deal, kind).ids.includes(g.id)).map((v) => ({ v, kind })));
   const labelOf = (v) => v.hotelName || v.shipName || v.name || v.label || 'Service';
 
   JD_KINDS.forEach(([key, kind, , label]) => (deal[key] || []).forEach((v) => {
-    if (groupsFor(v, deal, kind).unsure) warn(`${label} "${labelOf(v)}" ki date kisi group se match nahi hui, isliye sab pe laga hai. Neeche sahi group chuno.`);
+    if (groupsFor(v, deal, kind).unsure) warn(`${label} "${labelOf(v)}" does not match any group by date, so it is applied to everyone. Choose the right group below.`);
     if (v.paxPricing && ['hotel', 'cruise', 'land'].includes(kind)) {
       const [from, to] = stayDates(v, kind);
       groups.filter((g) => groupsFor(v, deal, kind).ids.includes(g.id)).forEach((g) => {
         const o = overlap(g, from, to);
-        if (o != null && to > from && o < to - from) warn(`${g.name} "${labelOf(v)}" mein ${to - from} mein se ${o} raat hi hai, par per-person rate poori stay ka lagega. Do alag entries banao.`);
+        if (o != null && to > from && o < to - from) warn(`${g.name} stays only ${o} of ${to - from} nights at "${labelOf(v)}", but the per-person rate charges the full stay. Make two separate entries.`);
       });
     }
   }));
@@ -341,19 +341,19 @@ export function checkDeal(deal) {
     const pr = tourPresence(g);
     if (!pr || pr.l < pr.j) return;
     const tickets = using(g, ['flight', 'train']).map(({ v, kind }) => ({ v, r: ticketRole(g, legsOf(v, kind).map((s) => dayNo(s.date)).filter((x) => x != null)) }));
-    if (g.arr === 'us' && !tickets.some((t) => t.r.arr)) warn(`${g.name}: aane ki ticket humein karni hai, abhi add nahi hui.`);
-    if (g.dep === 'us' && !tickets.some((t) => t.r.dep)) warn(`${g.name}: wapsi ki ticket humein karni hai, abhi add nahi hui.`);
+    if (g.arr === 'us' && !tickets.some((t) => t.r.arr)) warn(`${g.name}: we are booking the arrival ticket, but it is not added yet.`);
+    if (g.dep === 'us' && !tickets.some((t) => t.r.dep)) warn(`${g.name}: we are booking the return ticket, but it is not added yet.`);
     tickets.forEach(({ v, r }) => {
-      if ((r.arr && g.arr === 'self' && !(r.dep && g.dep === 'us')) || (r.dep && g.dep === 'self' && !(r.arr && g.arr === 'us'))) warn(`${g.name} apni ticket khud kar raha hai, phir bhi "${labelOf(v)}" ticket ka paisa lag raha hai.`);
-      else if (r.arr && r.dep && pr.l - pr.j > 1 && (g.arr === 'self' || g.dep === 'self')) warn(`${g.name} ek taraf ki ticket khud kar raha hai, par "${labelOf(v)}" return ticket ka poora paisa lag raha hai.`);
+      if ((r.arr && g.arr === 'self' && !(r.dep && g.dep === 'us')) || (r.dep && g.dep === 'self' && !(r.arr && g.arr === 'us'))) warn(`${g.name} is booking their own ticket but is still being charged for "${labelOf(v)}".`);
+      else if (r.arr && r.dep && pr.l - pr.j > 1 && (g.arr === 'self' || g.dep === 'self')) warn(`${g.name} is booking one way themselves but is being charged for the full return ticket "${labelOf(v)}".`);
     });
     const stays = using(g, ['hotel', 'cruise']).map(({ v, kind }) => stayDates(v, kind)).filter(([a, b]) => a != null && b != null);
     const missing = [];
     for (let d = pr.j; d < pr.l; d += 1) if (!stays.some(([a, b]) => d >= a && d < b)) missing.push(d);
-    if (missing.length) warn(`${g.name}: ${ranges(missing)} ki raat ka hotel/cruise nahi hai (${missing.length} night${missing.length > 1 ? 's' : ''}).`);
-    if (g.visa === 'us' && !(deal.visaVendors || []).length) info(`${g.name}: visa humein karna hai, entry add nahi hui.`);
+    if (missing.length) warn(`${g.name}: no hotel or cruise for ${missing.length} night${missing.length > 1 ? 's' : ''} (${ranges(missing)}).`);
+    if (g.visa === 'us' && !(deal.visaVendors || []).length) info(`${g.name}: we are handling the visa, but no visa entry is added.`);
     if (!using(g, ['cab', 'land']).some(({ v, kind }) => { const [a, b] = stayDates(v, kind); return a == null || (pr.j >= a && pr.j <= (b == null ? a : b)); })) {
-      info(`${g.name}: ${fmtDay(pr.j)}${g.joinCity ? ' ' + g.joinCity : ''} pickup ke liye cab/land add nahi hai.`);
+      info(`${g.name}: no cab or land service for the pickup on ${fmtDay(pr.j)}${g.joinCity ? ' at ' + g.joinCity : ''}.`);
     }
   });
   return out;

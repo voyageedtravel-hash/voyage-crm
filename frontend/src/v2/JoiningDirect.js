@@ -53,24 +53,24 @@ export function JDGroupsEditor({ groups, onChange, destination }) {
             ))}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
-            <Pick label="Aane ki ticket" value={g.arr} options={[['us', 'Hum karenge'], ['self', 'Khud aayenge']]} onChange={(v) => upd(g.id, { arr: v })} />
-            <Pick label="Wapsi ki ticket" value={g.dep} options={[['us', 'Hum karenge'], ['self', 'Khud jayenge']]} onChange={(v) => upd(g.id, { dep: v })} />
+            <Pick label="Arrival ticket" value={g.arr} options={[['us', 'We book'], ['self', 'They book']]} onChange={(v) => upd(g.id, { arr: v })} />
+            <Pick label="Return ticket" value={g.dep} options={[['us', 'We book'], ['self', 'They book']]} onChange={(v) => upd(g.id, { dep: v })} />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <div><div style={lab}>Humein kab join karenge</div><input aria-label={`${g.name} join date`} type="date" value={g.joinDate} onChange={(e) => upd(g.id, { joinDate: e.target.value })} style={inp} /></div>
-            <div><div style={lab}>Kahan join karenge</div><input aria-label={`${g.name} join city`} list="jd-hubs" value={g.joinCity} onChange={(e) => upd(g.id, { joinCity: e.target.value })} placeholder="e.g. Abu Dhabi" style={inp} /></div>
-            <div><div style={lab}>Hamari service kab tak</div><input aria-label={`${g.name} leave date`} type="date" value={g.leaveDate} onChange={(e) => upd(g.id, { leaveDate: e.target.value })} style={inp} /></div>
-            <div><div style={lab}>Kahan se jayenge</div><input aria-label={`${g.name} leave city`} list="jd-hubs" value={g.leaveCity} onChange={(e) => upd(g.id, { leaveCity: e.target.value })} placeholder="e.g. Dubai" style={inp} /></div>
+            <div><div style={lab}>Joins us on</div><input aria-label={`${g.name} join date`} type="date" value={g.joinDate} onChange={(e) => upd(g.id, { joinDate: e.target.value })} style={inp} /></div>
+            <div><div style={lab}>Joins at</div><input aria-label={`${g.name} join city`} list="jd-hubs" value={g.joinCity} onChange={(e) => upd(g.id, { joinCity: e.target.value })} placeholder="e.g. Abu Dhabi" style={inp} /></div>
+            <div><div style={lab}>Our services end on</div><input aria-label={`${g.name} leave date`} type="date" value={g.leaveDate} onChange={(e) => upd(g.id, { leaveDate: e.target.value })} style={inp} /></div>
+            <div><div style={lab}>Leaves from</div><input aria-label={`${g.name} leave city`} list="jd-hubs" value={g.leaveCity} onChange={(e) => upd(g.id, { leaveCity: e.target.value })} placeholder="e.g. Dubai" style={inp} /></div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
-            <Pick label="Visa" value={g.visa} options={[['us', 'Hum'], ['self', 'Khud'], ['na', 'Nahi chahiye']]} onChange={(v) => upd(g.id, { visa: v })} />
-            <Pick label="Insurance" value={g.insurance} options={[['us', 'Hum'], ['self', 'Khud']]} onChange={(v) => upd(g.id, { insurance: v })} />
+            <Pick label="Visa" value={g.visa} options={[['us', 'We do it'], ['self', 'They do it'], ['na', 'Not needed']]} onChange={(v) => upd(g.id, { visa: v })} />
+            <Pick label="Insurance" value={g.insurance} options={[['us', 'We do it'], ['self', 'They do it']]} onChange={(v) => upd(g.id, { insurance: v })} />
           </div>
           <div style={{ fontSize: 11, color: '#5a6b8c' }}>{scenarioOf(g, jd)}</div>
         </div>
       ))}
       <button type="button" onClick={() => { const last = groups[groups.length - 1] || {}; onChange([...groups, newGroup(groups.length, { joinDate: last.joinDate || '', leaveDate: last.leaveDate || '' })]); }}
-        style={{ background: '#f4f7fc', border: '1px dashed #c2d2ee', borderRadius: 8, padding: 9, cursor: 'pointer', fontSize: 12, fontWeight: 700, color: '#334e82', fontFamily: 'inherit' }}>+ Ek aur group</button>
+        style={{ background: '#f4f7fc', border: '1px dashed #c2d2ee', borderRadius: 8, padding: 9, cursor: 'pointer', fontSize: 12, fontWeight: 700, color: '#334e82', fontFamily: 'inherit' }}>+ Add another group</button>
       <div style={{ fontSize: 12, color: '#0d1b3e', fontWeight: 700 }}>Total: {paxText(sumPax(groups))} · Joining Direct: {jdPaxCount(jd)}</div>
     </div>
   );
@@ -82,16 +82,16 @@ export function JDQuestion({ value, onChange, totalAdults, destination }) {
   const btn = (active) => ({ flex: 1, padding: '10px 8px', borderRadius: 10, border: '1.5px solid ' + (active ? '#0d1b3e' : '#dbe3f1'), background: active ? '#0d1b3e' : '#fff', color: active ? '#fff' : '#334e82', fontWeight: 800, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' });
   return (
     <div style={{ background: '#f7f9fd', border: '1px solid #dbe3f1', borderRadius: 12, padding: 14, display: 'grid', gap: 10 }}>
-      <div style={{ fontSize: 13, fontWeight: 800, color: '#0d1b3e' }}>Joining Direct hai? *</div>
-      <div style={{ fontSize: 11.5, color: '#5a6b8c', marginTop: -6 }}>Koi apni ticket se aa raha hai, ya beech tour mein join karega?</div>
+      <div style={{ fontSize: 13, fontWeight: 800, color: '#0d1b3e' }}>Is this a Joining Direct query? *</div>
+      <div style={{ fontSize: 11.5, color: '#5a6b8c', marginTop: -6 }}>Is anyone coming on their own ticket, or joining the tour midway?</div>
       <div style={{ display: 'flex', gap: 10 }}>
-        <button type="button" aria-pressed={!!value && !on} onClick={() => onChange({ enabled: false })} style={btn(!!value && !on)}>No, sab saath</button>
+        <button type="button" aria-pressed={!!value && !on} onClick={() => onChange({ enabled: false })} style={btn(!!value && !on)}>No, all travel together</button>
         <button type="button" aria-pressed={on} onClick={() => onChange(on ? value : { enabled: true, groups: startGroups(totalAdults, 2), map: {} })} style={btn(on)}>Yes</button>
       </div>
       {on && (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 90px', alignItems: 'center', gap: 10 }}>
-            <label htmlFor="jd-count" style={{ fontSize: 12, fontWeight: 700, color: '#334e82' }}>Kitne log Joining Direct karenge?</label>
+            <label htmlFor="jd-count" style={{ fontSize: 12, fontWeight: 700, color: '#334e82' }}>How many people are joining direct?</label>
             <input id="jd-count" type="number" min="1" value={value.count ?? jdPaxCount(value)} onChange={(e) => {
               const count = e.target.value, k = Math.max(1, Number(count) || 1);
               const jdG = value.groups.filter((g) => g.arr === 'self');
@@ -132,7 +132,7 @@ export function JDPanel({ deal, valueOf, sell, onSave }) {
 
   const save = async (jd, msg) => {
     setSaving(true); setErr('');
-    try { await onSave(jd, msg); setEdit(null); } catch (e) { setErr('Save nahi hua. Internet check karke dobara try karo.'); }
+    try { await onSave(jd, msg); setEdit(null); } catch (e) { setErr('Could not save. Check your connection and try again.'); }
     setSaving(false);
   };
   const openEdit = () => { setErr(''); setEdit(deal.jd && deal.jd.groups && deal.jd.groups.length ? deal.jd.groups : startGroups(deal.adults, 2)); };
@@ -159,7 +159,7 @@ export function JDPanel({ deal, valueOf, sell, onSave }) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, border: '1px solid #e3eaf7', background: '#fff', borderRadius: 12, padding: '10px 14px', marginBottom: 14 }}>
         <span style={{ fontSize: 12.5, color: '#5a6b8c' }}><b style={{ color: '#0d1b3e' }}>Joining Direct:</b> No</span>
-        <button className="v2-acc-btn-sm" onClick={openEdit}>Joining Direct lagao</button>
+        <button className="v2-acc-btn-sm" onClick={openEdit}>Turn on Joining Direct</button>
         {editor}
       </div>
     );
@@ -172,7 +172,7 @@ export function JDPanel({ deal, valueOf, sell, onSave }) {
   const toggle = (v, kind, gid) => {
     const { ids } = groupsFor(v, deal, kind);
     const next = ids.includes(gid) ? ids.filter((x) => x !== gid) : [...ids, gid];
-    if (!next.length) { window.veToast && window.veToast('Kam se kam ek group chahiye', 'warning'); return; }
+    if (!next.length) { window.veToast && window.veToast('At least one group is needed', 'warning'); return; }
     save({ ...deal.jd, map: { ...(deal.jd.map || {}), [v.id]: next } }, 'Joining Direct service groups changed');
   };
   const auto = (v) => { const map = { ...(deal.jd.map || {}) }; delete map[v.id]; save({ ...deal.jd, map }, 'Joining Direct service set to auto'); };
@@ -195,7 +195,7 @@ export function JDPanel({ deal, valueOf, sell, onSave }) {
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
           <button className="v2-acc-btn-primary" onClick={openEdit} disabled={saving}>Edit groups</button>
-          <button className="v2-acc-btn-sm" disabled={saving} onClick={() => { if (window.confirm('Joining Direct band karna hai? Phir har per-person rate sab pax pe lagega. Groups save rahenge.')) save({ ...deal.jd, enabled: false }, 'Joining Direct turned off'); }}>Band karo</button>
+          <button className="v2-acc-btn-sm" disabled={saving} onClick={() => { if (window.confirm('Turn off Joining Direct? Every per-person rate will then apply to all pax. Your groups stay saved.')) save({ ...deal.jd, enabled: false }, 'Joining Direct turned off'); }}>Turn off</button>
         </div>
       </div>
       {err && !edit && <div style={{ color: '#b91c1c', fontSize: 12, marginBottom: 8 }}>{err}</div>}
@@ -234,16 +234,16 @@ export function JDPanel({ deal, valueOf, sell, onSave }) {
 
       {checks.length > 0 && (
         <div style={{ background: '#fffaf0', border: '1px solid #f3dfb5', borderRadius: 10, padding: '10px 14px', marginBottom: 14 }}>
-          <div style={{ fontSize: 12, fontWeight: 800, color: '#8a4f0a', marginBottom: 4 }}>Quote bhejne se pehle check karo</div>
+          <div style={{ fontSize: 12, fontWeight: 800, color: '#8a4f0a', marginBottom: 4 }}>Check before sending the quote</div>
           <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, lineHeight: 1.7, color: '#5b4320' }}>
             {checks.map((c, i) => <li key={i} style={{ fontWeight: c.level === 'warn' ? 700 : 400 }}>{c.text}</li>)}
           </ul>
         </div>
       )}
 
-      <div style={{ fontSize: 12, fontWeight: 800, color: '#0d1b3e', marginBottom: 2 }}>Kaunsi service kis group ki hai</div>
-      <div style={{ fontSize: 11.5, color: '#5a6b8c', marginBottom: 8 }}>Dates se apne aap lagta hai. Galat ho to group pe tap karo.</div>
-      {JD_KINDS.every(([k]) => !(deal[k] || []).length) && <div style={{ fontSize: 12, color: '#6b7a99' }}>Abhi koi service add nahi hai.</div>}
+      <div style={{ fontSize: 12, fontWeight: 800, color: '#0d1b3e', marginBottom: 2 }}>Which group uses which service</div>
+      <div style={{ fontSize: 11.5, color: '#5a6b8c', marginBottom: 8 }}>Set automatically from the dates. If something is wrong, tap a group to change it.</div>
+      {JD_KINDS.every(([k]) => !(deal[k] || []).length) && <div style={{ fontSize: 12, color: '#6b7a99' }}>No services added yet.</div>}
       {JD_KINDS.flatMap(([key, kind, icon]) => (deal[key] || []).map((v, idx) => {
         const u = groupsFor(v, deal, kind);
         return (
@@ -254,8 +254,8 @@ export function JDPanel({ deal, valueOf, sell, onSave }) {
                 const yes = u.ids.includes(g.id), c = COLORS[i % COLORS.length];
                 return <button key={g.id} type="button" aria-pressed={yes} disabled={saving || !v.id} onClick={() => toggle(v, kind, g.id)} style={{ border: `1px solid ${yes ? c : '#dbe3f1'}`, background: yes ? c : '#fff', color: yes ? '#fff' : '#8492ae', borderRadius: 16, padding: '5px 11px', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>{yes ? '✓ ' : ''}{g.name}</button>;
               })}
-              {u.auto ? <span style={{ fontSize: 10.5, color: u.unsure ? '#b45309' : '#8492ae' }}>{u.unsure ? 'check karo' : 'auto'}</span>
-                : <button type="button" onClick={() => auto(v)} disabled={saving} style={{ background: 'none', border: 'none', color: '#334e82', textDecoration: 'underline', fontSize: 10.5, cursor: 'pointer' }}>auto karo</button>}
+              {u.auto ? <span style={{ fontSize: 10.5, color: u.unsure ? '#b45309' : '#8492ae' }}>{u.unsure ? 'please check' : 'auto'}</span>
+                : <button type="button" onClick={() => auto(v)} disabled={saving} style={{ background: 'none', border: 'none', color: '#334e82', textDecoration: 'underline', fontSize: 10.5, cursor: 'pointer' }}>reset to auto</button>}
             </div>
           </div>
         );
@@ -263,7 +263,7 @@ export function JDPanel({ deal, valueOf, sell, onSave }) {
 
       {selfGroups.length > 0 && (
         <div style={{ borderTop: '1px solid #eef2f9', paddingTop: 10, marginTop: 6, fontSize: 12, color: '#5a6b8c', lineHeight: 1.6 }}>
-          <b style={{ color: '#0d1b3e' }}>{selfGroups.map((g) => g.name).join(', ')} se le lo:</b> apni ticket ki copy, pehle wale hotel ki booking (visa file aur pickup ke liye), wahan ka chalu phone number, aur milne ki jagah aur time.
+          <b style={{ color: '#0d1b3e' }}>Collect from {selfGroups.map((g) => g.name).join(', ')}:</b> a copy of their own ticket, their earlier hotel booking (for the visa file and pickup), a phone number that works there, and the meeting point and time.
         </div>
       )}
     </div>

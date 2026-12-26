@@ -724,8 +724,8 @@ ${cfg.qrgText}
     app.post("/api/admin/lms/students", authMiddleware, requireAdmin, async (req, res) => {
       try {
         const { username, password, name, email, phone, batchName, college, course, expiresOn } = req.body || {};
-        if (!username || !password || !name) return res.status(400).json({ error: "Username, password aur name zaroori hai" });
-        if (password.length < 6) return res.status(400).json({ error: "Password kam se kam 6 characters ka ho" });
+        if (!username || !password || !name) return res.status(400).json({ error: "Username, password and name are required" });
+        if (password.length < 6) return res.status(400).json({ error: "Password must be at least 6 characters" });
         const uname = String(username).toLowerCase().trim();
         const existing = await LMSStudent.findOne({ username: uname });
         if (existing) return res.status(409).json({ error: `Username '${uname}' already taken` });
@@ -749,7 +749,7 @@ ${cfg.qrgText}
         delete patch._id; delete patch.chatCount; delete patch.loginCount;
         // If a new password is provided, hash it; otherwise leave password untouched.
         if (patch.password) {
-          if (patch.password.length < 6) return res.status(400).json({ error: "Password kam se kam 6 characters ka ho" });
+          if (patch.password.length < 6) return res.status(400).json({ error: "Password must be at least 6 characters" });
           patch.password = await bcryptLms.hash(patch.password, 10);
         } else {
           delete patch.password;

@@ -70,7 +70,7 @@ test('every combination: arrive/return us or self x join day-one/mid x leave end
       expect(groupsFor(f, d).ids).toEqual(exp);
     });
     const warns = checkDeal(d).filter((c) => c.level === 'warn').map((c) => c.text);
-    expect(warns.filter((t) => /humein karni hai|raat ka hotel|match nahi/.test(t))).toEqual([]);
+    expect(warns.filter((t) => /not added yet|no hotel or cruise|does not match/.test(t))).toEqual([]);
     expect(scenarioOf(A, d.jd)).toBeTruthy();
     n += 1;
   }));
@@ -102,7 +102,7 @@ test('manual choice beats dates, package price is shared, warnings fire', () => 
   d.jd.map = { f1: ['A', 'B'] };
   d.hotelVendors.pop();
   const w = checkDeal(d).map((c) => c.text).join('\n');
-  expect(w).toMatch(/A.*raat ka hotel/); expect(w).toMatch(/B: 22 Jan–25 Jan/);
+  expect(w).toMatch(/A: no hotel or cruise/); expect(w).toMatch(/B: no hotel or cruise for 4 nights \(22 Jan–25 Jan\)/);
   // land-only party, no prices at all
   expect(split({ jd: d.jd }).rows.map((x) => x.sell)).toEqual([0, 0]);
 });

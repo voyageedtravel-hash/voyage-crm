@@ -634,7 +634,7 @@ function DailyBriefModal({ leads, booked, stats, onClose }) {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: 'claude-haiku-4-5-20251001', max_tokens: 1000,
-        system: 'You are the daily business briefing assistant for Voyage-Ed Travels. Generate a short, action-oriented morning brief in Hinglish (mostly English, casual Hindi where natural). Cover: 1) Key numbers today (collections, due, profit) 2) Follow-ups due today (name each client) 3) Hot leads to chase 4) Urgent vendor payments. Keep it under 250 words, punchy, with clear action items. Use emojis sparingly.',
+        system: 'You are the daily business briefing assistant for Voyage-Ed Travels. Generate a short, action-oriented morning brief in clear English. Cover: 1) Key numbers today (collections, due, profit) 2) Follow-ups due today (name each client) 3) Hot leads to chase 4) Urgent vendor payments. Keep it under 250 words, punchy, with clear action items. Use emojis sparingly.',
         messages: [{ role: 'user', content: 'Generate today\'s business brief:\n' + JSON.stringify(ctx) }],
       }),
     }).then((r) => r.json()).then((data) => {
@@ -694,7 +694,7 @@ function BackupRestoreModal({ leads, onClose }) {
   };
 
   const emailBackupNow = async () => {
-    if (!window.confirm('Backup email bhejein — voyageedtravel@gmail.com pe?')) return;
+    if (!window.confirm('Send a backup email to voyageedtravel@gmail.com?')) return;
     setEmailBusy(true);
     try {
       const res = await fetch(`${apiBase()}/api/backup/send-now`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() } });
@@ -709,8 +709,8 @@ function BackupRestoreModal({ leads, onClose }) {
     setRestoreBusy(true);
     try {
       const text = await file.text();
-      let snapshot; try { snapshot = JSON.parse(text); } catch { throw new Error('File JSON valid nahi hai'); }
-      if (!snapshot.collections) throw new Error('Ye Voyage-Ed backup nahi lagta (collections missing)');
+      let snapshot; try { snapshot = JSON.parse(text); } catch { throw new Error('This file is not valid JSON'); }
+      if (!snapshot.collections) throw new Error('This does not look like a Voyage-Ed backup (collections missing)');
       const res = await fetch(`${apiBase()}/api/backup/restore`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ snapshot, dryRun: true, mode: restoreMode }),
@@ -724,8 +724,8 @@ function BackupRestoreModal({ leads, onClose }) {
 
   const doRestoreApply = async () => {
     if (!restorePreview) return;
-    const modeWord = restoreMode === 'replace' ? 'REPLACE (existing data wipe hoga)' : 'MERGE (existing update hoga)';
-    if (!window.confirm(`⚠️ RESTORE CONFIRM\n\nMode: ${modeWord}\nBackup: ${restorePreview.file}\n\nRestore chalu karne se pehle current data ka SAFETY BACKUP email hoga.\n\nProceed?`)) return;
+    const modeWord = restoreMode === 'replace' ? 'REPLACE (existing data will be wiped)' : 'MERGE (existing records will be updated)';
+    if (!window.confirm(`⚠️ RESTORE CONFIRM\n\nMode: ${modeWord}\nBackup: ${restorePreview.file}\n\nA SAFETY BACKUP of the current data will be emailed before the restore starts.\n\nProceed?`)) return;
     setRestoreBusy(true);
     try {
       const res = await fetch(`${apiBase()}/api/backup/restore`, {
@@ -735,7 +735,7 @@ function BackupRestoreModal({ leads, onClose }) {
       const j = await res.json();
       if (!res.ok) throw new Error(j.error || ('HTTP ' + res.status));
       setRestorePreview({ ...restorePreview, report: j, applied: true });
-      window.veToast && window.veToast('✅ Restore complete — safety backup bhi email ho gaya', 'success');
+      window.veToast && window.veToast('✅ Restore complete. The safety backup was emailed too', 'success');
     } catch (e) { window.veToast && window.veToast('Restore failed: ' + e.message, 'warning'); }
     setRestoreBusy(false);
   };
@@ -763,7 +763,7 @@ function BackupRestoreModal({ leads, onClose }) {
             <div style={{ fontSize: 11, fontWeight: 700, color: '#5a6b8c', letterSpacing: .5, marginBottom: 8 }}>RESTORE FROM A BACKUP FILE</div>
 
             <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-              {[['merge', '🔀 Merge (update hoga)'], ['replace', '⚠️ Replace (wipe hoga)']].map(([id, label]) => (
+              {[['merge', '🔀 Merge (update records)'], ['replace', '⚠️ Replace (wipe first)']].map(([id, label]) => (
                 <button key={id} onClick={() => { setRestoreMode(id); setRestorePreview(null); }}
                   style={{ flex: 1, background: restoreMode === id ? (id === 'replace' ? '#fef2f2' : '#f0f5ff') : '#fff', border: '2px solid ' + (restoreMode === id ? (id === 'replace' ? '#dc2626' : '#4169E1') : '#e3eaf7'), borderRadius: 10, padding: '10px 8px', cursor: 'pointer', fontSize: 12, fontWeight: 700, color: restoreMode === id ? (id === 'replace' ? '#dc2626' : '#334e82') : '#6b7a99' }}>{label}</button>
               ))}
@@ -826,9 +826,9 @@ function VendorDuesModal({ leads, onClose, onDealClick }) {
 
   const openWA = (r) => {
     const phone = (r.deal.contactNo || '').replace(/[^\d]/g, '');
-    if (!phone) { window.veToast && window.veToast('Is deal me phone nahi hai', 'warning'); return; }
+    if (!phone) { window.veToast && window.veToast('This deal has no phone number', 'warning'); return; }
     const num = phone.length === 10 ? '91' + phone : phone;
-    const msg = encodeURIComponent(`Hi ${clientName(r.deal)},\n\nAapke ${destination(r.deal) || 'trip'} booking ke liye ₹${r.due.toLocaleString('en-IN')} ka vendor payment aur clear karna hai. Kripya jaldi settle karne me help karein taaki hum vendor ko timely release kar sakein.\n\nThanks,\nVoyage-Ed Travels`);
+    const msg = encodeURIComponent(`Hi ${clientName(r.deal)},\n\nA vendor payment of ₹${r.due.toLocaleString('en-IN')} is still to be cleared for your ${destination(r.deal) || 'trip'} booking. Please help us settle it soon so that we can release it to the vendor on time.\n\nThanks,\nVoyage-Ed Travels`);
     window.open(`https://wa.me/${num}?text=${msg}`, '_blank');
   };
 
@@ -845,7 +845,7 @@ function VendorDuesModal({ leads, onClose, onDealClick }) {
         </div>
         <div style={{ flex: 1, overflowY: 'auto', padding: '10px 8px' }}>
           {rows.length === 0 ? (
-            <div style={{ padding: 30, textAlign: 'center', color: '#6b7a99', fontSize: 13 }}>🎉 Sab clear! Koi vendor payment pending nahi hai.</div>
+            <div style={{ padding: 30, textAlign: 'center', color: '#6b7a99', fontSize: 13 }}>🎉 All clear! No vendor payments are pending.</div>
           ) : (
             <table className="info" style={{ width: '100%' }}>
               <thead><tr><th>Client / Deal</th><th style={{ textAlign: 'right' }}>Vendor Cost</th><th style={{ textAlign: 'right' }}>Paid</th><th style={{ textAlign: 'right' }}>Due</th><th style={{ width: 80 }}></th></tr></thead>
@@ -860,7 +860,7 @@ function VendorDuesModal({ leads, onClose, onDealClick }) {
                     <td style={{ textAlign: 'right', fontFamily: 'monospace', color: '#10b981', fontSize: 11.5 }}>{fmtINR(r.paid)}</td>
                     <td style={{ textAlign: 'right', fontFamily: 'monospace', color: '#dc2626', fontWeight: 700 }}>{fmtINR(r.due)}</td>
                     <td>
-                      <button onClick={(e) => { e.stopPropagation(); openWA(r); }} title="WhatsApp reminder bhejo balance ke liye" style={{ background: '#22a04e', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 9px', fontSize: 10.5, fontWeight: 700, cursor: 'pointer' }}>💬 WA</button>
+                      <button onClick={(e) => { e.stopPropagation(); openWA(r); }} title="Send a WhatsApp reminder for the balance" style={{ background: '#22a04e', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 9px', fontSize: 10.5, fontWeight: 700, cursor: 'pointer' }}>💬 WA</button>
                     </td>
                   </tr>
                 ))}
@@ -1242,9 +1242,9 @@ function DashboardV2({ leads, onDealClick, onLeadCreated }) {
               </div>
             )}
           </div>
-          <button className="v2-cta" onClick={() => setShowNewLead(true)} style={{ fontSize: 12, background: 'linear-gradient(135deg,#c9961a,#f0c842)', color: '#0d1b3e', fontWeight: 800 }} title="Naye client ki query banao — turant booking detail me jump kar jaoge">✨ New Query</button>
+          <button className="v2-cta" onClick={() => setShowNewLead(true)} style={{ fontSize: 12, background: 'linear-gradient(135deg,#c9961a,#f0c842)', color: '#0d1b3e', fontWeight: 800 }} title="Create a query for a new client and go straight to its booking page">✨ New Query</button>
           <button className="v2-cta" onClick={() => setDrilldown({ title: 'daily-brief', deals: [] })} style={{ fontSize: 12 }}>📋 Today's Brief</button>
-          <button className="v2-cta" onClick={() => setShowDues(true)} style={{ fontSize: 12, background: '#b91c1c' }} title="Vendor dues jinke liye paisa dena baaki hai">💸 Dues</button>
+          <button className="v2-cta" onClick={() => setShowDues(true)} style={{ fontSize: 12, background: '#b91c1c' }} title="Vendor dues still to be paid">💸 Dues</button>
           <button className="v2-cta" onClick={() => window.__voyagePagesNav && window.__voyagePagesNav('reports')} style={{ fontSize: 12, background: '#334e82' }}>📊 Reports</button>
           <button className="v2-cta" onClick={() => setShowBackup(true)} style={{ fontSize: 12, background: '#6b7a99' }}>💾 Backup</button>
         </div>
@@ -1640,12 +1640,12 @@ function NewLeadModal({ onClose, onCreated, allLeads }) {
   };
 
   const submit = async () => {
-    if (!jd) { setErr('Pehle batao: Joining Direct hai ya nahi?'); return; }
+    if (!jd) { setErr('First answer: is this a Joining Direct query?'); return; }
     if (!form.clientName.trim()) { setErr('Client name is required'); return; }
     let jdFields = { jd: { enabled: false } };
     if (jdYes) {
       // Dates may still be open at enquiry stage; the deal page keeps asking for them.
-      const bad = groupErrors(jd.groups).filter((t) => !/date daalo/.test(t));
+      const bad = groupErrors(jd.groups).filter((t) => !/date is missing/.test(t));
       if (bad.length) { setErr(bad.join(' · ')); return; }
       const j = { enabled: true, groups: jd.groups, map: {} };
       const { start, end } = tripSpan(j);
@@ -3274,7 +3274,7 @@ function RoomAssignmentBlock({ hotel, deal, onUpdate }) {
           <input type="checkbox" checked={!!h.roomPricing} onChange={toggleRoomPricing} /> Per-room pricing
         </label>
       </div>
-      {rooms.length === 0 && <div style={{ fontSize: 11, color: '#94a3b8', padding: '4px 0' }}>Koi room nahi. "+ Add Room" se rooms banao, phir travellers assign karo.</div>}
+      {rooms.length === 0 && <div style={{ fontSize: 11, color: '#94a3b8', padding: '4px 0' }}>No rooms yet. Create rooms with "+ Add Room", then assign travellers.</div>}
       {rooms.map((r, i) => (
         <div key={r.id} style={{ border: '1px solid #e3eaf7', borderRadius: 9, padding: '9px 11px', marginBottom: 7, background: '#fff' }}>
           <div style={{ display: 'flex', gap: 7, alignItems: 'center', flexWrap: 'wrap', marginBottom: 7 }}>
@@ -3307,7 +3307,7 @@ function RoomAssignmentBlock({ hotel, deal, onUpdate }) {
               const elsewhere = !here && assigned.has(t.id);
               return (
                 <button key={t.id} onClick={() => toggleTraveller(r.id, t.id)}
-                  title={elsewhere ? 'Doosre room mein hai — click karke yahan le aao' : ''}
+                  title={elsewhere ? 'In another room. Click to move here' : ''}
                   style={{
                     border: '1px solid ' + (here ? '#0891b2' : '#e8edf6'),
                     background: here ? '#e0f7fb' : '#fff',
@@ -3323,7 +3323,7 @@ function RoomAssignmentBlock({ hotel, deal, onUpdate }) {
         </div>
       ))}
       {rooms.length > 0 && unassigned.length > 0 && (
-        <div style={{ fontSize: 10.5, color: '#b45309', marginTop: 4 }}>⚠️ {unassigned.length} traveller abhi kisi room mein nahi: {unassigned.map(travellerName).join(', ')}</div>
+        <div style={{ fontSize: 10.5, color: '#b45309', marginTop: 4 }}>⚠️ {unassigned.length} traveller(s) not in a room yet: {unassigned.map(travellerName).join(', ')}</div>
       )}
     </div>
   );
@@ -3359,7 +3359,7 @@ function PaxRatesFields({ form, setForm, deal, jdKind, jdVendor }) {
         />
         Use per-traveller rates (auto-fills total cost/sell above)
       </label>
-      {jdNames && <div style={{ fontSize: 11, color: '#334e82', margin: '6px 0' }}>Joining Direct: ye service <b>{jdNames.join(', ')}</b> ki hai. Badalna ho to save karke Joining Direct panel mein group chuno.</div>}
+      {jdNames && <div style={{ fontSize: 11, color: '#334e82', margin: '6px 0' }}>Joining Direct: this service is for <b>{jdNames.join(', ')}</b>. To change that, save and pick the group in the Joining Direct panel.</div>}
       {form.paxPricing && (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr 1fr 60px', gap: 10, alignItems: 'center' }}>
@@ -3972,14 +3972,14 @@ function buildProposalHTMLV2(deal, opts) {
       </label>
       <button id="veAccBtn" style="margin-top:12px;background:linear-gradient(135deg,#0d1b3e,#1a3060);color:#fff;border:none;border-radius:10px;padding:12px 26px;font-size:13px;font-weight:800;cursor:pointer">✅ Accept &amp; Submit</button>
       <div id="veAccMsg" style="font-size:12px;margin-top:10px;font-weight:700"></div>
-      <div style="font-size:10.5px;color:#7d8bab;margin-top:8px">Ya ek tap me: <a href="${acceptWA}" style="color:#15803d;font-weight:800">WhatsApp par accept karein →</a></div>
+      <div style="font-size:10.5px;color:#7d8bab;margin-top:8px">Or in one tap: <a href="${acceptWA}" style="color:#15803d;font-weight:800">Accept on WhatsApp →</a></div>
     </div>
     <div class="ve-printsign" style="display:none">
       <a href="${acceptWA}" style="display:block;text-decoration:none;background:linear-gradient(135deg,#15803d,#22a04e);border-radius:14px;padding:16px 20px;text-align:center;margin:4px 0 12px">
         <span style="color:#fff;font-size:16px;font-weight:800;letter-spacing:.5px">✅ &nbsp;TAP HERE TO ACCEPT THIS PROPOSAL</span><br>
-        <span style="color:#d7f5e0;font-size:10.5px">Ek tap me WhatsApp khulega — ready-typed acceptance message ke saath — bas Send dabayein.<br>By sending, you accept the Booking Policy, Cancellation Policy &amp; Terms (Clauses 1–16) · Ref: ${escHtml(ref)}</span>
+        <span style="color:#d7f5e0;font-size:10.5px">WhatsApp opens in one tap with the acceptance message already typed. Just press Send.<br>By sending, you accept the Booking Policy, Cancellation Policy &amp; Terms (Clauses 1–16) · Ref: ${escHtml(ref)}</span>
       </a>
-      <div style="font-size:10px;color:#7d8bab;text-align:center;margin-bottom:10px">Ya WhatsApp par likh bhejein: <b style="color:#33415e">"I ACCEPT ${escHtml(ref)}"</b> → <b style="color:#33415e">+91 70096 59048</b> · Ya QR scan karein (footer)</div>
+      <div style="font-size:10px;color:#7d8bab;text-align:center;margin-bottom:10px">Or send this on WhatsApp: <b style="color:#33415e">"I ACCEPT ${escHtml(ref)}"</b> → <b style="color:#33415e">+91 70096 59048</b> · Or scan the QR code (footer)</div>
       <div style="font-size:11px;color:#33415e;line-height:2.2;border-top:1px dashed #e3d9be;padding-top:8px">
         For physical signing: &nbsp; Client Signature: ______________________________ &nbsp;&nbsp; Name: ${escHtml(deal.clientName) || '____________________'} &nbsp;&nbsp; Date: ________________
       </div>
@@ -4342,7 +4342,7 @@ function buildProposalHTMLV2(deal, opts) {
     }).join('');
     return `
     ${sectionDividerV2('🏨', 'Choose Your Stay', 'toc-stays')}
-    <div style="font-size:12px;color:#5a6b8c;margin-bottom:14px">Same itinerary, same inclusions — sirf hotel category aur price alag hai. Jo pasand aaye wo choose kijiye.</div>
+    <div style="font-size:12px;color:#5a6b8c;margin-bottom:14px">Same itinerary, same inclusions. Only the hotel category and price differ. Choose the one you like.</div>
     <div style="display:flex;gap:12px;align-items:stretch;flex-wrap:wrap;margin-bottom:6px">${cols}</div>
     <div style="font-size:10.5px;color:#8894b0;margin-bottom:16px">* All options include the same flights, transfers and sightseeing. GST extra as applicable.</div>`;
   })() : '';
@@ -5483,7 +5483,7 @@ function buildCombinedProposalHTMLV2(deals) {
         </div>
         <button id="veAccBtn" style="margin-top:14px;background:linear-gradient(135deg,#0d1b3e,#1a3060);color:#fff;border:none;border-radius:10px;padding:11px 24px;font-size:13px;font-weight:800;cursor:pointer">✅ Confirm my choice</button>
         <div id="veAccMsg" style="font-size:12px;margin-top:10px;font-weight:700"></div>
-        <div style="font-size:10.5px;color:#7d8bab;margin-top:8px">Ya WhatsApp par: <a href="${acceptWA}" style="color:#15803d;font-weight:700">Direct message karein →</a></div>
+        <div style="font-size:10.5px;color:#7d8bab;margin-top:8px">Or on WhatsApp: <a href="${acceptWA}" style="color:#15803d;font-weight:700">Message us directly →</a></div>
       </div>
       <div class="ve-printsign" style="display:none">
         <a href="${acceptWA}" style="display:block;text-decoration:none;background:linear-gradient(135deg,#15803d,#22a04e);border-radius:12px;padding:14px 18px;text-align:center">
@@ -5622,10 +5622,10 @@ function LinkDestinationsModal({ deal, allLeads, onClose, onSaved }) {
   return (
     <ModalShell title="🌏 Link Alternative Destinations" onClose={onClose} onSubmit={submit} saving={saving} err={err} submitLabel="✓ Link">
       <div style={{ fontSize: 12, color: '#33415e', lineHeight: 1.6 }}>
-        <b style={{ color: '#0d1b3e' }}>Use case:</b> Client ne ek hi query mein multiple destinations ka quote maanga hai (jaise "Thailand, Bali, ya Singapore me se decide karna hai") — un sabhi enquiries ko yahaan link karo. Phir <b style={{ color: '#c9961a' }}>📚 Combined Proposal</b> button se ek single PDF banega jismein client compare karke apna option choose kar sakta hai.
+        <b style={{ color: '#0d1b3e' }}>Use case:</b> The client asked for quotes for several destinations in one query (e.g. "deciding between Thailand, Bali and Singapore"). Link all those enquiries here. Then the <b style={{ color: '#c9961a' }}>📚 Combined Proposal</b> button makes one PDF where the client can compare and choose.
       </div>
       <div style={{ fontSize: 11, color: '#6b7a99', marginTop: 2 }}>
-        Neeche same client (phone / name match) ke doosre deals dikhte hain — jinhe link karna hai unhe tick karo.
+        Other deals for the same client (matched by phone or name) are listed below. Tick the ones to link.
       </div>
       {candidates.length === 0 ? (
         <div style={{ fontSize: 13, color: '#6b7a99', padding: '12px 0' }}>No other enquiries found for this client (matched by phone number or name).</div>
@@ -5740,7 +5740,7 @@ function EditDealNumberModal({ deal, allLeads, onClose, onSaved }) {
         )}
         {trimmed && format && !clash && unchanged && (
           <div style={{ fontSize: 11, color: '#6b7a99', marginTop: 6 }}>
-            Same as current — change karo tab Save enable hoga
+            Same as current. Change it to enable Save
           </div>
         )}
         {canSubmit && (
@@ -6659,7 +6659,7 @@ function InvoiceModal({ deal, onClose }) {
 
           {warnings.length > 0 && (
             <div style={{ background: '#fdf6e5', border: '1px solid #ecd9a0', borderRadius: 10, padding: '10px 14px' }}>
-              <div style={{ fontSize: 10, letterSpacing: 1.5, color: '#8a6d1a', fontWeight: 800, marginBottom: 5 }}>⚠️ CHECK KARO ({warnings.length})</div>
+              <div style={{ fontSize: 10, letterSpacing: 1.5, color: '#8a6d1a', fontWeight: 800, marginBottom: 5 }}>⚠️ PLEASE CHECK ({warnings.length})</div>
               {warnings.map((w, i) => <div key={i} style={{ fontSize: 11.5, color: '#7a5c10', lineHeight: 1.7 }}>• {w}</div>)}
             </div>
           )}
@@ -6811,7 +6811,7 @@ async function generateFullItineraryV2(deal, vibe, onProgress) {
     return cruises.find((c) => c.checkIn && c.checkOut && dateStr >= c.checkIn && dateStr < c.checkOut) || null;
   };
 
-  const system = 'You are a senior travel itinerary writer for Voyage-Ed Travels, a premium Indian travel agency. Write ONE day at a time when asked, in the exact tone/vibe requested, grounded strictly in the specific facts given for that day. Use Hinglish sparingly (mostly English with occasional Hindi), except for the uber-luxury tone which should stay in polished English throughout.';
+  const system = 'You are a senior travel itinerary writer for Voyage-Ed Travels, a premium Indian travel agency. Write ONE day at a time when asked, in the exact tone/vibe requested, grounded strictly in the specific facts given for that day. Write in polished English only.';
 
   // Step 1 — intro only. Short, cheap, sets tone.
   const introPrompt = `Write ONLY a short 2-4 sentence warm introductory message for a ${destination(deal)} trip proposal, addressed to ${clientName(deal) || 'the traveller(s)'} by name. ${vibeText} Pax: ${pax}. Do NOT include any "Day" content — intro paragraph only, nothing else.`;
@@ -7019,7 +7019,7 @@ function VouchersModal({ deal: initialDeal, onClose, onDealUpdated }) {
     if (!l.confirmationNo) warnings.push(`Land voucher "${l.name || 'Tours & Transfers'}" — confirmation no. missing`);
   });
   if (inc.cab) (deal.cabVendors || []).forEach((c) => { if (!c.driverPhone) warnings.push(`Cab "${cabTitle(c)}" — driver details missing, will show "To be advised"`); });
-  if (jdOn(deal) && (deal.travellers || []).some((t) => !t.cancelled && !deal.jd.groups.some((g) => g.id === t.jdGroup))) warnings.push('Joining Direct: kuch travellers ka group set nahi hai, unke naam group-wise hotel voucher pe nahi aayenge. Traveller edit karke group chuno.');
+  if (jdOn(deal) && (deal.travellers || []).some((t) => !t.cancelled && !deal.jd.groups.some((g) => g.id === t.jdGroup))) warnings.push('Joining Direct: some travellers have no group, so their names will not appear on group-wise hotel vouchers. Edit the traveller and choose a group.');
   if (!hotels.length && !land.length && !flights && !cabN) warnings.push('No hotel, land, or flight components found on this deal yet — voucher will be mostly empty.');
 
   const saveHotelVoucherFields = async (hotelId, patch) => {
@@ -7102,10 +7102,10 @@ function VouchersModal({ deal: initialDeal, onClose, onDealUpdated }) {
             <div style={{ marginBottom: 16, background: '#fef7f7', border: '1px solid #f4d9d9', borderRadius: 10, padding: '14px 16px' }}>
               <div style={{ fontSize: 11, fontWeight: 800, color: '#b91c1c', letterSpacing: 1, marginBottom: 4 }}>CANCELLATION POLICY EDITOR</div>
               <div style={{ fontSize: 11, color: '#6b7a99', marginBottom: 10 }}>
-                Slabs add karo — kab cancel hone pe kitne charges lagenge. <b>Date range</b> se ya <b>days prior to travel</b> se, dono formats supported. Rules aur notes voucher PDF me table ke form me print honge.
+                Add slabs showing the charge for each cancellation window. Use a <b>date range</b> or <b>days prior to travel</b>. Rules and notes print as a table in the voucher PDF.
               </div>
               {localRules.length === 0 && (
-                <div style={{ fontSize: 12, color: '#94a3b8', textAlign: 'center', padding: '10px 0', fontStyle: 'italic' }}>Koi rule nahi — niche buttons se add karo</div>
+                <div style={{ fontSize: 12, color: '#94a3b8', textAlign: 'center', padding: '10px 0', fontStyle: 'italic' }}>No rules yet. Add one with the buttons below</div>
               )}
               {localRules.map((r, i) => (
                 <div key={r.id} style={{ background: '#fff', border: '1px solid #f4d9d9', borderRadius: 8, padding: '10px 12px', marginBottom: 8 }}>
@@ -7216,7 +7216,7 @@ function VouchersModal({ deal: initialDeal, onClose, onDealUpdated }) {
 
           {warnings.length > 0 && (
             <div style={{ background: '#fdf6e5', border: '1px solid #ecd9a0', borderRadius: 10, padding: '10px 14px', marginBottom: 16 }}>
-              <div style={{ fontSize: 10, letterSpacing: 1.5, color: '#8a6d1a', fontWeight: 800, marginBottom: 5 }}>⚠️ CHECK KARO ({warnings.length})</div>
+              <div style={{ fontSize: 10, letterSpacing: 1.5, color: '#8a6d1a', fontWeight: 800, marginBottom: 5 }}>⚠️ PLEASE CHECK ({warnings.length})</div>
               {warnings.map((w, i) => <div key={i} style={{ fontSize: 11.5, color: '#7a5c10', lineHeight: 1.7 }}>• {w}</div>)}
             </div>
           )}
@@ -7317,7 +7317,7 @@ function ProposalBuilderModal({ deal: initialDeal, allLeads, onClose, onDealUpda
   };
   const openComparison = () => {
     const other = compareCandidates.find((x) => x._id === propCompareId);
-    if (!other) { window.veToast && window.veToast('Compare karne ke liye doosri deal chuno', 'warning'); return; }
+    if (!other) { window.veToast && window.veToast('Choose another deal to compare', 'warning'); return; }
     const A = _cmpCalc(deal), B = _cmpCalc(other);
     const w = window.open('', '_blank');
     if (!w) { window.veToast && window.veToast('Popup blocked', 'warning'); return; }
@@ -7522,9 +7522,9 @@ No preamble, no markdown, just JSON.`,
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
           <span style={{ flex: 1, fontSize: 11, fontWeight: 800, borderRadius: 8, padding: '8px 12px', background: quoteDaysLeft > 3 ? '#f0faf4' : quoteDaysLeft >= 1 ? '#fff7ed' : '#fdf1f1', color: quoteDaysLeft > 3 ? '#15803d' : quoteDaysLeft >= 1 ? '#c2660a' : '#b91c1c', border: '1px solid ' + (quoteDaysLeft > 3 ? '#cfe9d6' : quoteDaysLeft >= 1 ? '#f3dfc0' : '#f3c6c6') }}>
-            ⏳ Quote valid till {quoteVTDisplay}{deal.quoteValidTill ? ` — ${quoteDaysLeft} din ${quoteDaysLeft === 1 ? 'bacha' : 'bache'}` : ' (generate pe lock hogi)'}
+            ⏳ Quote valid till {quoteVTDisplay}{deal.quoteValidTill ? ` — ${quoteDaysLeft} day${quoteDaysLeft === 1 ? '' : 's'} left` : ' (locks when generated)'}
           </span>
-          <button onClick={extendQuoteVT} title="+7 din" style={{ background: '#eef3fc', border: '1px solid #c2d2ee', borderRadius: 8, padding: '8px 12px', cursor: 'pointer', fontSize: 11, fontWeight: 800, color: '#334e82' }}>🔄 +7d</button>
+          <button onClick={extendQuoteVT} title="+7 days" style={{ background: '#eef3fc', border: '1px solid #c2d2ee', borderRadius: 8, padding: '8px 12px', cursor: 'pointer', fontSize: 11, fontWeight: 800, color: '#334e82' }}>🔄 +7d</button>
         </div>
 
         <div style={{ fontSize: 11, fontWeight: 700, color: '#5a6b8c', letterSpacing: .5, marginBottom: 6, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -7532,7 +7532,7 @@ No preamble, no markdown, just JSON.`,
           {pricingDirty && <button onClick={savePricingRows} style={{ background: '#15803d', color: '#fff', border: 'none', borderRadius: 6, padding: '4px 10px', cursor: 'pointer', fontSize: 10.5, fontWeight: 800 }}>💾 Save</button>}
         </div>
         {!localPricingRows.length ? (
-          <button onClick={() => { addRow(); }} style={{ width: '100%', background: '#f4f7fc', border: '1px dashed #c2d2ee', borderRadius: 10, padding: 11, cursor: 'pointer', fontSize: 12, fontWeight: 700, color: '#334e82', marginBottom: 14 }}>➕ Twin/Single/Triple/Child-wise pricing likho</button>
+          <button onClick={() => { addRow(); }} style={{ width: '100%', background: '#f4f7fc', border: '1px dashed #c2d2ee', borderRadius: 10, padding: 11, cursor: 'pointer', fontSize: 12, fontWeight: 700, color: '#334e82', marginBottom: 14 }}>➕ Enter Twin/Single/Triple/Child-wise pricing</button>
         ) : (
           <div style={{ marginBottom: 14, background: '#f8fafd', border: '1px solid #e3eaf7', borderRadius: 12, padding: '10px 12px' }} onBlur={savePricingRows}>
             {localPricingRows.map((r, i) => (
@@ -7549,16 +7549,16 @@ No preamble, no markdown, just JSON.`,
           </div>
         )}
 
-        <div style={{ fontSize: 11, fontWeight: 700, color: '#5a6b8c', letterSpacing: .5, marginBottom: 6 }}>🏨 3★ / 4★ / 5★ OPTIONS <span style={{ fontWeight: 400 }}>(optional — teeno ek PDF mein side-by-side)</span></div>
+        <div style={{ fontSize: 11, fontWeight: 700, color: '#5a6b8c', letterSpacing: .5, marginBottom: 6 }}>🏨 3★ / 4★ / 5★ OPTIONS <span style={{ fontWeight: 400 }}>(optional, all three side by side in one PDF)</span></div>
         <label style={{ display: 'flex', alignItems: 'center', gap: 10, background: '#f4f7fc', border: '1px solid #d4e0f5', borderRadius: 10, padding: '11px 14px', cursor: 'pointer', marginBottom: 18 }}>
           <input type="checkbox" checked={false} disabled style={{ width: 17, height: 17 }} />
-          <span style={{ fontSize: 12, fontWeight: 700, color: '#334e82' }}>3 options wali comparison PDF banao (client ko teeno choices dikhao)</span>
+          <span style={{ fontSize: 12, fontWeight: 700, color: '#334e82' }}>Make a 3-option comparison PDF (show the client all three choices)</span>
         </label>
 
-        <div style={{ fontSize: 11, fontWeight: 700, color: '#5a6b8c', letterSpacing: .5, marginBottom: 6 }}>⚔️ COMPARE <span style={{ fontWeight: 400 }}>(Option A = yeh deal)</span></div>
+        <div style={{ fontSize: 11, fontWeight: 700, color: '#5a6b8c', letterSpacing: .5, marginBottom: 6 }}>⚔️ COMPARE <span style={{ fontWeight: 400 }}>(Option A = this deal)</span></div>
         <div style={{ display: 'flex', gap: 8, marginBottom: 18 }}>
           <select value={propCompareId} onChange={(e) => setPropCompareId(e.target.value)} style={{ flex: 1, background: '#f4f7fc', border: '1px solid #d4e0f5', borderRadius: 10, padding: '10px 13px', fontSize: 12, outline: 'none' }}>
-            <option value="">Option B chuno (doosri deal)...</option>
+            <option value="">Choose Option B (another deal)...</option>
             {compareCandidates.map((d) => (
               <option key={d._id} value={d._id}>{clientName(d) || 'Client'} — {destination(d) || 'Deal'} ({d.dealNumber || ''})</option>
             ))}
@@ -7576,7 +7576,7 @@ No preamble, no markdown, just JSON.`,
             <textarea value={propInc} onChange={(e) => setPropInc(e.target.value)} rows={5} style={{ width: '100%', background: '#fff', border: '1px solid #d3ecd9', borderRadius: 8, padding: '8px 11px', fontSize: 11.5, outline: 'none', resize: 'vertical', fontFamily: 'inherit', lineHeight: 1.6, marginBottom: 8 }} />
             <div style={{ fontSize: 10, fontWeight: 800, color: '#b4540a', marginBottom: 4 }}>✖ EXCLUSIONS (one per line)</div>
             <textarea value={propExc == null ? '' : propExc} onChange={(e) => setPropExc(e.target.value)} rows={4} style={{ width: '100%', background: '#fff', border: '1px solid #f3e3cf', borderRadius: 8, padding: '8px 11px', fontSize: 11.5, outline: 'none', resize: 'vertical', fontFamily: 'inherit', lineHeight: 1.6 }} />
-            <button onClick={() => { setPropInc(null); setPropExc(null); }} style={{ marginTop: 8, width: '100%', background: 'transparent', border: '1px solid #e3eaf7', borderRadius: 8, padding: 8, cursor: 'pointer', fontSize: 11, fontWeight: 700, color: '#7d8bab' }}>↺ Reset to auto (visa/flights ke hisab se)</button>
+            <button onClick={() => { setPropInc(null); setPropExc(null); }} style={{ marginTop: 8, width: '100%', background: 'transparent', border: '1px solid #e3eaf7', borderRadius: 8, padding: 8, cursor: 'pointer', fontSize: 11, fontWeight: 700, color: '#7d8bab' }}>↺ Reset to auto (based on visa/flights)</button>
           </div>
         )}
 
@@ -7612,7 +7612,7 @@ No preamble, no markdown, just JSON.`,
           <div style={{ marginBottom: 14 }}>
             <textarea value={propCancelCustom} onChange={(e) => setPropCancelCustom(e.target.value)} rows={5} placeholder="One condition per line"
               style={{ width: '100%', background: '#fdf6e5', border: '1px dashed #c9961a', borderRadius: 10, padding: '10px 13px', fontSize: 12, outline: 'none', resize: 'vertical', fontFamily: 'inherit', lineHeight: 1.6 }} />
-            <div style={{ fontSize: 10, color: '#8a6d1a', marginTop: 4 }}>💡 Yeh terms proposal + legal T&C dono mein automatically apply hongi.</div>
+            <div style={{ fontSize: 10, color: '#8a6d1a', marginTop: 4 }}>💡 These terms apply automatically in both the proposal and the legal T&C.</div>
           </div>
         )}
 
@@ -7621,7 +7621,7 @@ No preamble, no markdown, just JSON.`,
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
             <div>
               <div style={{ fontSize: 12, fontWeight: 800, color: '#0d1b3e', letterSpacing: 0.5 }}>🔍 AI Trip Review</div>
-              <div style={{ fontSize: 10.5, color: '#6b7a99', marginTop: 2 }}>AI proposal se pehle deal check karega — missing components, date mismatches, financial red flags.</div>
+              <div style={{ fontSize: 10.5, color: '#6b7a99', marginTop: 2 }}>AI checks the deal before you send the proposal: missing components, date mismatches, financial red flags.</div>
             </div>
             <button
               onClick={runTripReview}
@@ -7658,7 +7658,7 @@ No preamble, no markdown, just JSON.`,
         <div style={{ display: 'flex', gap: 10 }}>
           <button onClick={generate} style={{ flex: 1, background: 'linear-gradient(135deg,#0d1b3e,#1a3060)', color: '#fff', border: 'none', borderRadius: 11, padding: 13, cursor: 'pointer', fontSize: 13, fontWeight: 800 }}>🖨 Preview / PDF</button>
         </div>
-        <div style={{ fontSize: 10, color: '#8a97b5', marginTop: 10, textAlign: 'center' }}>PDF: browser print dialog se "Save as PDF" karo</div>
+        <div style={{ fontSize: 10, color: '#8a97b5', marginTop: 10, textAlign: 'center' }}>PDF: choose "Save as PDF" in the browser print dialog</div>
       </div>
     </div>
   );
@@ -7823,12 +7823,12 @@ function PasteZone({ hint, accept, multiple, onFiles, extracting, onPlainText, s
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <span style={{ fontSize: 20 }}>{extracting ? '⏳' : dragOver ? '📥' : '✨'}</span>
         <span style={{ fontSize: 12.5, color: '#0d1b3e', fontWeight: 600 }}>
-          {extracting ? 'AI saare screenshots ek saath padh raha hai…' : dragOver ? 'Drop file(s) here' : hint}
+          {extracting ? 'AI is reading all the screenshots together…' : dragOver ? 'Drop file(s) here' : hint}
         </span>
       </div>
       {multiple && !extracting && !dragOver && n === 0 && (
         <div style={{ fontSize: 10.5, color: '#7d8bab', marginTop: 4, marginLeft: 30 }}>
-          💡 Jitne screenshots chahiye sab paste karo (Ctrl+V baar baar) — phir <b>Enter</b> dabao ya <b>Read all</b> button. AI sab ek saath padhega.
+          💡 Paste as many screenshots as you need (press Ctrl+V for each), then press <b>Enter</b> or <b>Read all</b>. AI reads them together.
         </div>
       )}
 
@@ -7853,7 +7853,7 @@ function PasteZone({ hint, accept, multiple, onFiles, extracting, onPlainText, s
                 ✨ Read all {n} {n === 1 ? 'file' : 'screenshots'} with AI
               </button>
               <button type="button" onClick={clearQueue} style={{ background: 'none', border: 'none', color: '#dc2626', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', padding: 0 }}>Clear all</button>
-              <span style={{ fontSize: 10.5, color: '#7d8bab' }}>{multiple ? 'Aur paste karte raho, ya Enter dabao ↵' : 'Enter dabao ↵'}</span>
+              <span style={{ fontSize: 10.5, color: '#7d8bab' }}>{multiple ? 'Keep pasting, or press Enter ↵' : 'Press Enter ↵'}</span>
             </div>
           )}
         </div>
@@ -8102,11 +8102,11 @@ function AddFlightModal({ deal, editing, onClose, onSaved }) {
       <PasteZone hint="Click here, then paste (Ctrl+V) flight screenshot(s) or PDF — one at a time or many at once" accept="image/*,.pdf" multiple onFiles={processFiles} extracting={extracting} summary={aiSummary} />
 
       <div>
-        <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Vendor Name * <span style={{ fontWeight: 400, color: '#94a3b8', fontSize: 10 }}>(supplier/DMC — jisko payment karni hai)</span></div>
+        <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Vendor Name * <span style={{ fontWeight: 400, color: '#94a3b8', fontSize: 10 }}>(supplier/DMC you will pay)</span></div>
         <input value={name} onChange={(e) => setName(e.target.value)}
           placeholder="e.g. The Vietnam DMC, GoAir Consolidator, IndiGo direct"
           style={inputStyle} />
-        <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 4 }}>Payments, dues board aur accounts is naam ke against track honge.</div>
+        <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 4 }}>Payments, the dues board and accounts are tracked under this name.</div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr', gap: 10 }}>
@@ -8121,7 +8121,7 @@ function AddFlightModal({ deal, editing, onClose, onSaved }) {
           }} placeholder="VN" style={{ ...inputStyle, textAlign: 'center', fontFamily: 'monospace', fontWeight: 700 }} maxLength={2} />
         </div>
         <div>
-          <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Airline Name <span style={{ fontWeight: 400, color: '#94a3b8', fontSize: 10 }}>(actual carrier — tickets/vouchers pe dikhega)</span></div>
+          <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Airline Name <span style={{ fontWeight: 400, color: '#94a3b8', fontSize: 10 }}>(actual carrier, shown on tickets and vouchers)</span></div>
           <input value={airlineName} onChange={(e) => setAirlineName(e.target.value)}
             placeholder="e.g. Vietnam Airlines, IndiGo, Emirates"
             style={inputStyle} />
@@ -9047,7 +9047,7 @@ function AddPaymentModal({ deal, editing, onClose, onSaved }) {
     // can't silently make the deal disappear from the dashboard cycle.
     const dateStr = String(form.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || dateStr < '2020-01-01' || dateStr > '2099-12-31') {
-      setErr('Date galat lag rahi hai — YYYY-MM-DD format aur year 2020–2099 ke beech hona chahiye');
+      setErr('The date looks wrong. Use YYYY-MM-DD with a year between 2020 and 2099');
       return;
     }
     setSaving(true);
@@ -9433,14 +9433,14 @@ function AddCabModal({ deal, editing, onClose, onSaved }) {
         if (j.costPrice != null) next.costPrice = String(j.costPrice);
         return next;
       });
-      setAiSummary('✓ Cab details extracted. Save karne se pehle check karo.');
+      setAiSummary('✓ Cab details extracted. Check them before saving.');
     } catch (ex) { setErr(ex.message || 'Could not read this file — try a clearer screenshot'); } finally { setExtracting(false); }
   };
 
   const submit = async () => {
-    if (!form.name.trim() && !form.pickup.trim() && !form.drop.trim()) { setErr('Vendor name ya pickup/drop daalo'); return; }
-    if (form.endDate && form.date && form.endDate < form.date) { setErr('End date start date se pehle hai'); return; }
-    if (form.currency !== 'INR' && !(Number(form.exchangeRate) > 0)) { setErr(`${form.currency} ka exchange rate daalo`); return; }
+    if (!form.name.trim() && !form.pickup.trim() && !form.drop.trim()) { setErr('Enter a vendor name or a pickup/drop point'); return; }
+    if (form.endDate && form.date && form.endDate < form.date) { setErr('End date is before the start date'); return; }
+    if (form.currency !== 'INR' && !(Number(form.exchangeRate) > 0)) { setErr(`Enter the exchange rate for ${form.currency}`); return; }
     setSaving(true); setErr('');
     try {
       const fields = {
@@ -9481,7 +9481,7 @@ function AddCabModal({ deal, editing, onClose, onSaved }) {
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
         {field('date', 'Date', { type: 'date' })}
-        {field('endDate', 'End Date', { type: 'date', title: 'Sirf multi-day cab ke liye' })}
+        {field('endDate', 'End Date', { type: 'date', title: 'Only for a multi-day cab' })}
         {field('pickupTime', 'Pickup Time', { type: 'time' })}
       </div>
       <div style={two}>
@@ -9496,7 +9496,7 @@ function AddCabModal({ deal, editing, onClose, onSaved }) {
         {field('vehicleNo', 'Vehicle Number')}
         {field('confirmationNo', 'Confirmation No.')}
       </div>
-      {field('notes', 'Notes (client voucher pe dikhega)', { placeholder: 'e.g. Child seat, name board' })}
+      {field('notes', 'Notes (shown on the client voucher)', { placeholder: 'e.g. Child seat, name board' })}
     </ModalShell>
   );
 }
@@ -9935,10 +9935,10 @@ function DealCancellationModal({ deal, onClose, onSaved }) {
       {allVendors.length > 0 && (
         <div>
           <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>
-            💰 Recovery from Vendors (paise wapas mile?)
+            💰 Recovery from Vendors (money received back?)
           </div>
           <div style={{ fontSize: 10.5, color: '#6b7a99', marginBottom: 6 }}>
-            Kis vendor ne kitna refund diya. Amount 0 chhodo agar kuch nahi mila (non-refundable).
+            How much each vendor refunded. Leave the amount at 0 if nothing came back (non-refundable).
           </div>
           <div style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid #e3eaf7', borderRadius: 8 }}>
             {recovery.map((r, i) => (
@@ -10521,7 +10521,7 @@ function AddTravellerModal({ deal, editing, onClose, onSaved }) {
         <div>
           <div className="v2-detail-field-label" style={{ marginBottom: 6 }}>Joining Direct Group</div>
           <select aria-label="Joining Direct Group" value={form.jdGroup} onChange={set('jdGroup')} style={inputStyle}>
-            <option value="">Group chuno</option>
+            <option value="">Choose a group</option>
             {deal.jd.groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
           </select>
         </div>
@@ -11418,7 +11418,7 @@ function VendorPaymentHistory({ vendor, arrayKey, deal, onDealUpdated }) {
   };
 
   const removePayment = async (pmtId) => {
-    if (!window.confirm('Ye payment entry delete karni hai?')) return;
+    if (!window.confirm('Delete this payment entry?')) return;
     const nextVendors = (deal[arrayKey] || []).map((v) => v.id === vendor.id
       ? { ...v, payments: (v.payments || []).filter((p) => p.id !== pmtId) }
       : v);
@@ -11579,7 +11579,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
       window.veToast && window.veToast(`Max ${MAX_QUOTES} destinations per enquiry`, 'warning');
       return;
     }
-    const label = (window.prompt('Naya destination (e.g. Bali, Thailand, Dubai):', '') || '').trim();
+    const label = (window.prompt('New destination (e.g. Bali, Thailand, Dubai):', '') || '').trim();
     if (!label) return;
     setSwitchingQuote(true);
     try {
@@ -11607,7 +11607,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
       return;
     }
     const q = quotes[idx];
-    if (!window.confirm(`Delete "${q.label || q.destination || 'this quote'}"? Saari pricing / hotels / flights iss quote ke chali jayengi.`)) return;
+    if (!window.confirm(`Delete "${q.label || q.destination || 'this quote'}"? All pricing, hotels and flights in this quote will be lost.`)) return;
     setSwitchingQuote(true);
     try {
       const snappedQuotes = await syncActiveQuoteSnapshot();
@@ -12096,7 +12096,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
   // sides with a common enquiryId if one wasn't set, and navigates to the
   // new deal so the user lands ready to enter its destination.
   const addDestination = async () => {
-    if (!clientName(deal) || clientName(deal) === 'Unknown') { window.veToast && window.veToast('Pehle client ka naam bharo', 'warning'); return; }
+    if (!clientName(deal) || clientName(deal) === 'Unknown') { window.veToast && window.veToast('Enter the client name first', 'warning'); return; }
     setBusy(true);
     try {
       const eid = deal.enquiryId || ('enq_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7));
@@ -12122,7 +12122,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
       });
       const created = await res.json();
       if (!res.ok) throw new Error(created.error || 'Failed to create sibling');
-      window.veToast && window.veToast('➕ Naya destination add ho gaya — same client, alag package', 'success');
+      window.veToast && window.veToast('➕ New destination added: same client, separate package', 'success');
       // Jump to the new deal
       if (window.__voyagePagesOpenDeal) window.__voyagePagesOpenDeal(created);
       else if (onDealUpdated) { onDealUpdated(created); setDeal(created); }
@@ -12141,7 +12141,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
   // cancellation. Ports V1's duplicateDeal() with the addition of new
   // vendor-id generation which V1's frontend-only local storage didn't need.
   const duplicateDeal = async () => {
-    if (!window.confirm('Is deal ki full copy banani hai? Client name pe "(Copy)" lag jayega, payments aur refunds reset ho jayenge — baaki sab (vendors, itinerary, pricing, remarks) as-is copy hoga.')) return;
+    if (!window.confirm('Make a full copy of this deal? "(Copy)" is added to the client name and payments and refunds are reset. Everything else (vendors, itinerary, pricing, remarks) is copied as is.')) return;
     setBusy(true);
     try {
       const newVendorId = (prefix) => `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -12192,7 +12192,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
       });
       const created = await res.json();
       if (!res.ok) throw new Error(created.error || 'Duplicate failed');
-      window.veToast && window.veToast('⧉ Deal duplicate ho gayi — payments/refunds fresh, baaki sab as-is. Client name update kar lo ✏️', 'success');
+      window.veToast && window.veToast('⧉ Deal duplicated. Payments and refunds are reset, everything else is the same. Update the client name ✏️', 'success');
       if (window.__voyagePagesOpenDeal) window.__voyagePagesOpenDeal(created);
       else if (onDealUpdated) { onDealUpdated(created); setDeal(created); }
     } catch (e) {
@@ -12210,10 +12210,10 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
     const label = destination(deal) || clientName(deal) || 'this deal';
     const siblings = (deal.enquiryId ? (allLeads || []).filter((l) => l.enquiryId === deal.enquiryId && l._id !== deal._id) : []);
     const askSiblings = siblings.length > 0;
-    if (!window.confirm(`Delete "${label}"?\n\nIs deal ka saara data (hotels, flights, pricing, payments) permanently delete ho jayega. Sirf isi deal ko delete karega, baaki destinations safe rahengi.`)) return;
+    if (!window.confirm(`Delete "${label}"?\n\nAll data in this deal (hotels, flights, pricing, payments) will be permanently deleted. Only this deal is deleted. Other destinations stay safe.`)) return;
     let alsoDeleteSiblings = false;
     if (askSiblings) {
-      alsoDeleteSiblings = window.confirm(`Yeh client ke ${siblings.length} aur destination${siblings.length !== 1 ? 's' : ''} bhi linked hain (${siblings.map((s) => destination(s) || 'Untitled').join(', ')}). Un sab ko bhi delete karna hai?\n\nOK = sab kuch delete, Cancel = sirf ye ek`);
+      alsoDeleteSiblings = window.confirm(`This client has ${siblings.length} more linked destination${siblings.length !== 1 ? 's' : ''} (${siblings.map((s) => destination(s) || 'Untitled').join(', ')}). Delete those too?\n\nOK = delete everything, Cancel = only this one`);
     }
     setBusy(true);
     try {
@@ -12257,7 +12257,7 @@ function DealDetailV2({ deal: initialDeal, allLeads, onBack, onDealUpdated }) {
         balance: sell - recv > 0 ? sell - recv : null,
         remarks: deal.remarks || '',
       };
-      const system = `You are a top travel-sales coach for Voyage-Ed Travels (India). Prepare the owner for a phone call with this client. Output a tight, practical CALL SCRIPT in friendly Hinglish with these sections (use emoji headers):
+      const system = `You are a top travel-sales coach for Voyage-Ed Travels (India). Prepare the owner for a phone call with this client. Output a tight, practical CALL SCRIPT in warm, natural English with these sections (use emoji headers):
 🎯 Goal of this call (1 line, based on the pipeline stage)
 👋 Opening line (warm, personalised)
 💬 Key talking points (3-4 bullets using the actual trip + price details)
@@ -12435,19 +12435,19 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
             ) : (
               <button className="v2-hero-btn" onClick={() => window.veToast && window.veToast('No email on file', 'warning')}>✉ Email</button>
             )}
-            <button className="v2-hero-btn" onClick={() => setModal('link')} title="Same client ke doosre enquiries ko link karo (jaise Thailand + Bali + Singapore alternatives) — phir Combined Proposal se ek PDF banega">🌏 Link Alt Destinations</button>
+            <button className="v2-hero-btn" onClick={() => setModal('link')} title="Link other enquiries from the same client (e.g. Thailand + Bali + Singapore alternatives), then make one PDF with Combined Proposal">🌏 Link Alt Destinations</button>
             {linkedDeals.length > 1 && (
-              <button className="v2-hero-btn" onClick={() => openCombinedProposalV2(linkedDeals)} title="Ek proposal PDF jismein saare linked destinations option ke roop mein aayenge — client compare karke choose kar sakta hai" style={{ background: '#c9961a', color: '#fff', borderColor: '#c9961a' }}>📚 Combined Proposal ({linkedDeals.length} options)</button>
+              <button className="v2-hero-btn" onClick={() => openCombinedProposalV2(linkedDeals)} title="One proposal PDF with all linked destinations as options, so the client can compare and choose" style={{ background: '#c9961a', color: '#fff', borderColor: '#c9961a' }}>📚 Combined Proposal ({linkedDeals.length} options)</button>
             )}
-            <button className="v2-hero-btn" onClick={addDestination} disabled={busy} title="Same client ke liye naya destination banao — details automatic copy ho jayengi">➕ Add Destination</button>
+            <button className="v2-hero-btn" onClick={addDestination} disabled={busy} title="Create a new destination for the same client. Their details are copied automatically">➕ Add Destination</button>
             <button className="v2-hero-btn" onClick={duplicateDeal} disabled={busy} title="Full duplicate — vendors/itinerary/pricing copy, payments/refunds fresh">⧉ Duplicate</button>
-            <button className="v2-hero-btn" onClick={generateCallScript} disabled={busy || callScriptBusy} title="AI phone call ke liye Hinglish script generate kare — client ka context use karke">🎯 Call Prep</button>
+            <button className="v2-hero-btn" onClick={generateCallScript} disabled={busy || callScriptBusy} title="AI writes a phone call script using this client's details">🎯 Call Prep</button>
             {isCancelledStage(deal) ? (
-              <button className="v2-hero-btn" onClick={() => setModal('dealCancellation')} disabled={busy} title="Cancellation ka poora record — reason, charges, vendor recovery — update kar sakte ho jab recovery amounts aati rahein" style={{ color: '#c9961a' }}>✎ Edit Cancellation</button>
+              <button className="v2-hero-btn" onClick={() => setModal('dealCancellation')} disabled={busy} title="Full cancellation record: reason, charges, vendor recovery. Update it as recoveries come in" style={{ color: '#c9961a' }}>✎ Edit Cancellation</button>
             ) : (
-              <button className="v2-hero-btn" onClick={() => setModal('dealCancellation')} disabled={busy} title="Deal cancel karo — reason, cancellation charges, vendor recovery aur client refund sab ek jagah" style={{ color: '#c9961a' }}>❌ Cancel Deal</button>
+              <button className="v2-hero-btn" onClick={() => setModal('dealCancellation')} disabled={busy} title="Cancel the deal: reason, charges, vendor recovery and client refund in one place" style={{ color: '#c9961a' }}>❌ Cancel Deal</button>
             )}
-            <button className="v2-hero-btn" onClick={deleteDeal} disabled={busy} title="Ye deal delete karo (aur linked destinations bhi option pe)" style={{ color: '#dc2626' }}>🗑 Delete</button>
+            <button className="v2-hero-btn" onClick={deleteDeal} disabled={busy} title="Delete this deal (with the option to delete linked destinations)" style={{ color: '#dc2626' }}>🗑 Delete</button>
             <button className="v2-hero-btn gold" onClick={() => setModal('proposalBuilder')}>📄 Proposal PDF</button>
             <button className="v2-hero-btn" title={`Quotation PDF for the active quote: ${quotes[activeQuoteIdx]?.label || destination(deal) || 'Quote 1'}`} onClick={() => {
               const w = window.open('', '_blank');
@@ -12464,7 +12464,7 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
           <div className="v2-hero-dealnum">{deal.dealNumber}</div>
           <button
             onClick={() => setModal('editDealNumber')}
-            title="Deal number manually change karo (regulatory correction)"
+            title="Change the deal number manually (regulatory correction)"
             style={{
               background: 'linear-gradient(135deg, #c9961a, #f0c842)',
               color: '#0d1b3e',
@@ -12537,7 +12537,7 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
               <button
                 onClick={addQuote}
                 disabled={switchingQuote}
-                title="Isi client ko ek aur destination ka quote bhejo"
+                title="Quote another destination for this client"
                 style={{
                   background: 'linear-gradient(135deg,#0d1b3e,#1a3060)',
                   color: '#f0c842',
@@ -12985,9 +12985,9 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
                   <div>
                     <div className="v2-client-field-label" style={{ marginBottom: 6 }}>Pax (Adults / Children / Infants)</div>
                     <div style={{ display: 'flex', gap: 8 }}>
-                      <input type="number" disabled={jdOn(deal)} title={jdOn(deal) ? 'Joining Direct on hai: pax Edit groups se badlo' : ''} value={clientForm.adults} onChange={(e) => setClientForm((f) => ({ ...f, adults: e.target.value }))} placeholder="Adults" style={{ ...inputStyle, flex: 1, padding: '6px 8px' }} />
-                      <input type="number" disabled={jdOn(deal)} title={jdOn(deal) ? 'Joining Direct on hai: pax Edit groups se badlo' : ''} value={clientForm.children} onChange={(e) => setClientForm((f) => ({ ...f, children: e.target.value }))} placeholder="Child" style={{ ...inputStyle, flex: 1, padding: '6px 8px' }} />
-                      <input type="number" disabled={jdOn(deal)} title={jdOn(deal) ? 'Joining Direct on hai: pax Edit groups se badlo' : ''} value={clientForm.infants} onChange={(e) => setClientForm((f) => ({ ...f, infants: e.target.value }))} placeholder="Infant" style={{ ...inputStyle, flex: 1, padding: '6px 8px' }} />
+                      <input type="number" disabled={jdOn(deal)} title={jdOn(deal) ? 'Joining Direct is on: change pax in Edit groups' : ''} value={clientForm.adults} onChange={(e) => setClientForm((f) => ({ ...f, adults: e.target.value }))} placeholder="Adults" style={{ ...inputStyle, flex: 1, padding: '6px 8px' }} />
+                      <input type="number" disabled={jdOn(deal)} title={jdOn(deal) ? 'Joining Direct is on: change pax in Edit groups' : ''} value={clientForm.children} onChange={(e) => setClientForm((f) => ({ ...f, children: e.target.value }))} placeholder="Child" style={{ ...inputStyle, flex: 1, padding: '6px 8px' }} />
+                      <input type="number" disabled={jdOn(deal)} title={jdOn(deal) ? 'Joining Direct is on: change pax in Edit groups' : ''} value={clientForm.infants} onChange={(e) => setClientForm((f) => ({ ...f, infants: e.target.value }))} placeholder="Infant" style={{ ...inputStyle, flex: 1, padding: '6px 8px' }} />
                     </div>
                   </div>
                   <div>
@@ -13847,7 +13847,7 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
                 </div>
                 <div style={{ flex: 1, overflowY: 'auto', padding: '20px 24px' }}>
                   {callScriptBusy && !callScriptText ? (
-                    <div style={{ color: '#6b7a99', fontSize: 13, padding: 20, textAlign: 'center' }}>⏳ Script generate ho raha hai…</div>
+                    <div style={{ color: '#6b7a99', fontSize: 13, padding: 20, textAlign: 'center' }}>⏳ Writing the script…</div>
                   ) : (
                     <div style={{ whiteSpace: 'pre-wrap', fontSize: 13.5, lineHeight: 1.7, color: '#0d1b3e', fontFamily: 'system-ui, sans-serif' }}>{callScriptText}</div>
                   )}
@@ -14006,7 +14006,7 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
                       <div className="v2-schedule-date" style={dateBad ? { color: '#dc2626', fontWeight: 700 } : undefined}>
                         {dateStr || ''}
                         {dateBad && (
-                          <button onClick={() => { setEditingPayment(p); setModal('payment'); }} title="Ye date invalid hai — click karke fix karo" style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', borderRadius: 5, padding: '1px 7px', fontSize: 10, fontWeight: 700, marginLeft: 6, cursor: 'pointer' }}>⚠️ fix</button>
+                          <button onClick={() => { setEditingPayment(p); setModal('payment'); }} title="This date is invalid. Click to fix it" style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', borderRadius: 5, padding: '1px 7px', fontSize: 10, fontWeight: 700, marginLeft: 6, cursor: 'pointer' }}>⚠️ fix</button>
                         )}
                       </div>
                     </div>
@@ -14185,7 +14185,7 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
             <div className="v2-side-panel-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span className="v2-side-panel-title">Activity</span>
               <button onClick={async () => {
-                const text = window.prompt('Note likho (jo activity log me dikhega):');
+                const text = window.prompt('Write a note (shown in the activity log):');
                 if (!text || !text.trim()) return;
                 const noteEntry = { title: `📝 ${text.trim()}`, at: new Date().toISOString(), by: 'You', kind: 'note' };
                 const updated = await patchDeal(deal._id, { auditLog: [...(deal.auditLog || []), noteEntry] });
@@ -14214,7 +14214,7 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
                 // added before the kind field existed).
                 const isNote = a.kind === 'note' || /^📝\s/.test(a.title || '');
                 const deleteNote = async () => {
-                  if (!window.confirm('Ye note delete karna hai?')) return;
+                  if (!window.confirm('Delete this note?')) return;
                   const idx = (deal.auditLog || []).indexOf(a);
                   if (idx < 0) return;
                   const next = (deal.auditLog || []).filter((_, j) => j !== idx);
@@ -14949,7 +14949,7 @@ function AccountsV2({ leads, onDealClick }) {
       // verify via the /api/auth/login endpoint. If backend rejects, unlock fails.
       const email = (JSON.parse(localStorage.getItem('ve_user') || '{}').email) || 'admin';
       const res = await fetch(`${apiBase()}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: unlockPw }) });
-      if (!res.ok) throw new Error('Password galat');
+      if (!res.ok) throw new Error('Wrong password');
       const stamp = { unlocked: true, unlockedBy: email, unlockedAt: new Date().toISOString() };
       persist((a) => ({ ...a, frozenMonths: { ...(a.frozenMonths || {}), [unlockAsk.monthKey]: stamp } }));
       setUnlockAsk(null); setUnlockPw('');
@@ -14973,12 +14973,12 @@ function AccountsV2({ leads, onDealClick }) {
   const addLedgerRow = () => persist((a) => ({ ...a, ledger: [...(a.ledger || []), { id: uid2(), date: new Date().toISOString().slice(0, 10), kind: 'expense', party: '', amount: '', note: '', queryTag: '', source: 'manual' }] }));
   const updLedgerRow = (id, key, val) => persist((a) => {
     const row = (a.ledger || []).find((r) => r.id === id);
-    if (row && isRowLocked(row)) { window.veToast && window.veToast('🔒 Frozen — pehle unlock karo', 'warning'); return a; }
+    if (row && isRowLocked(row)) { window.veToast && window.veToast('🔒 Frozen. Unlock it first', 'warning'); return a; }
     return { ...a, ledger: (a.ledger || []).map((r) => r.id === id ? { ...r, [key]: val } : r) };
   });
   const rmLedgerRow = (id) => persist((a) => {
     const row = (a.ledger || []).find((r) => r.id === id);
-    if (row && isRowLocked(row)) { window.veToast && window.veToast('🔒 Frozen — pehle unlock karo', 'warning'); return a; }
+    if (row && isRowLocked(row)) { window.veToast && window.veToast('🔒 Frozen. Unlock it first', 'warning'); return a; }
     return { ...a, ledger: (a.ledger || []).filter((r) => r.id !== id) };
   });
 
@@ -14995,8 +14995,8 @@ function AccountsV2({ leads, onDealClick }) {
     try {
       const today = new Date().toISOString().slice(0, 10);
       const bookedList = bookedD.map((d) => ({ dealNumber: d.dealNumber, client: clientName(d), destination: destination(d) }));
-      const ACCT_SYS = `You are a bookkeeping helper for an Indian travel agency's ledger. The user types a plain Hinglish note about what happened. You convert it into one or more ledger rows.
-- Output ONLY JSON, no prose: {"rows":[{"date":"YYYY-MM-DD","kind":"expense|salary|gst|income|transfer|receivable|payable|other","party":"who","amount":number,"note":"short","cashFrom":"cash location name if paid from cash","cashTo":"cash location name if added to cash","bankDelta":number,"queryTag":"deal number OR client name to tag this row against"}], "summary":"one-line Hinglish"}
+      const ACCT_SYS = `You are a bookkeeping helper for an Indian travel agency's ledger. The user types a plain note about what happened, in English or Hinglish. Always write your own text in English. You convert it into one or more ledger rows.
+- Output ONLY JSON, no prose: {"rows":[{"date":"YYYY-MM-DD","kind":"expense|salary|gst|income|transfer|receivable|payable|other","party":"who","amount":number,"note":"short","cashFrom":"cash location name if paid from cash","cashTo":"cash location name if added to cash","bankDelta":number,"queryTag":"deal number OR client name to tag this row against"}], "summary":"one line in English"}
 - If date not specified, use today (${today}).
 - Only use cashFrom / cashTo when cash actually moved between tracked cash locations. bankDelta positive = bank up, negative = down.
 - queryTag: try to match a client name to their deal number from the list below.
@@ -15032,7 +15032,7 @@ Context: today=${today}, cashLocations=${JSON.stringify((accounts.cashLocations 
     });
     setAcctAiInput('');
     setAcctAiProposal(null);
-    window.veToast && window.veToast('✅ Ledger update ho gaya', 'success');
+    window.veToast && window.veToast('✅ Ledger updated', 'success');
   };
 
   return (
@@ -15041,7 +15041,7 @@ Context: today=${today}, cashLocations=${JSON.stringify((accounts.cashLocations 
         <div>
           <div style={{ fontSize: 10, letterSpacing: 3, color: '#c9942a', fontWeight: 800 }}>VOYAGE-ED CRM · ACCOUNTS</div>
           <h1 className="v2-page-title">💰 Accounts &amp; Ledger</h1>
-          <p className="v2-page-sub">Cash locations, bank balance, receivables, payables aur ledger — sab ek jagah</p>
+          <p className="v2-page-sub">Cash locations, bank balance, receivables, payables and ledger, all in one place</p>
         </div>
       </div>
 
@@ -15050,25 +15050,25 @@ Context: today=${today}, cashLocations=${JSON.stringify((accounts.cashLocations 
         <div style={{ fontSize: 11, fontWeight: 800, color: '#334e82', letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 12 }}>💼 Snapshot</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, paddingBottom: 8, borderBottom: '1px dashed #e3eaf7' }}><span>Booked GPM (before GST)</span><b style={{ fontFamily: 'monospace', color: '#0f2350' }}>{inr(bookedGpm)}</b></div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, paddingBottom: 8, borderBottom: '1px dashed #e3eaf7' }}><span>− Is month ke expenses + salaries</span><b style={{ fontFamily: 'monospace', color: '#dc2626' }}>− {inr(thisMonthExpense)}</b></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, paddingBottom: 8, borderBottom: '1px dashed #e3eaf7' }}><span>− Expenses and salaries this month</span><b style={{ fontFamily: 'monospace', color: '#dc2626' }}>− {inr(thisMonthExpense)}</b></div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, paddingTop: 5, fontWeight: 800 }}><span>Net after expenses (before GST)</span><b style={{ fontFamily: 'monospace', color: netAfterExpenses >= 0 ? '#15803d' : '#dc2626' }}>{inr(netAfterExpenses)}</b></div>
         </div>
       </div>
 
       {/* 2) BANK + CASH */}
       <div className="v2-panel" style={{ marginBottom: 18 }}>
-        <div style={{ fontSize: 11, fontWeight: 800, color: '#334e82', letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 12 }}>🏦 Bank &amp; Cash — Mere pass kitna hai aur kaha kaha</div>
+        <div style={{ fontSize: 11, fontWeight: 800, color: '#334e82', letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 12 }}>🏦 Bank &amp; Cash — How much we have and where</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div>
             <div style={{ fontSize: 10, color: '#6b7a99', letterSpacing: .6, textTransform: 'uppercase', fontWeight: 800, marginBottom: 4 }}>Bank balance</div>
-            <input type="number" value={accounts.bankBalance || ''} onChange={(e) => persist((a) => ({ ...a, bankBalance: e.target.value }))} placeholder="Bank me kitna hai" style={{ width: '100%', border: '1px solid #d4e0f5', borderRadius: 8, padding: '11px', fontSize: 14, fontFamily: 'monospace', outline: 'none' }} />
+            <input type="number" value={accounts.bankBalance || ''} onChange={(e) => persist((a) => ({ ...a, bankBalance: e.target.value }))} placeholder="Bank balance" style={{ width: '100%', border: '1px solid #d4e0f5', borderRadius: 8, padding: '11px', fontSize: 14, fontFamily: 'monospace', outline: 'none' }} />
           </div>
           <div style={{ marginTop: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <div style={{ fontSize: 10, color: '#6b7a99', letterSpacing: .6, textTransform: 'uppercase', fontWeight: 800 }}>Cash locations</div>
               <button onClick={addCashLoc} style={{ background: '#0d1b3e', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 12px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>+ Add Location</button>
             </div>
-            {(accounts.cashLocations || []).length === 0 && <div style={{ fontSize: 12, color: '#94a3b8', padding: '8px 2px' }}>Koi cash location add nahi — upar "+ Add Location" dabao</div>}
+            {(accounts.cashLocations || []).length === 0 && <div style={{ fontSize: 12, color: '#94a3b8', padding: '8px 2px' }}>No cash locations yet. Press "+ Add Location" above</div>}
             {(accounts.cashLocations || []).map((c) => (
               <div key={c.id} style={{ border: '1px solid #eef2f8', borderRadius: 9, padding: '10px 12px', marginBottom: 8 }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr auto', gap: 8, alignItems: 'center' }}>
@@ -15076,7 +15076,7 @@ Context: today=${today}, cashLocations=${JSON.stringify((accounts.cashLocations 
                   <input type="number" value={c.amount} onChange={(e) => updCashLoc(c.id, 'amount', e.target.value)} placeholder="₹" style={{ border: '1px solid #d4e0f5', borderRadius: 7, padding: '9px', fontSize: 12.5, fontFamily: 'monospace', outline: 'none' }} />
                   <button onClick={() => rmCashLoc(c.id)} style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: 6, padding: '7px 10px', fontSize: 12, cursor: 'pointer' }}>✕</button>
                 </div>
-                <input value={c.note || ''} onChange={(e) => updCashLoc(c.id, 'note', e.target.value)} placeholder="Note (breakdown / kis-kis ka)" style={{ marginTop: 6, width: '100%', border: '1px dashed #e3eaf7', borderRadius: 6, padding: '7px 9px', fontSize: 11.5, color: '#64748b', outline: 'none' }} />
+                <input value={c.note || ''} onChange={(e) => updCashLoc(c.id, 'note', e.target.value)} placeholder="Note (breakdown / whose cash)" style={{ marginTop: 6, width: '100%', border: '1px dashed #e3eaf7', borderRadius: 6, padding: '7px 9px', fontSize: 11.5, color: '#64748b', outline: 'none' }} />
               </div>
             ))}
           </div>
@@ -15091,10 +15091,10 @@ Context: today=${today}, cashLocations=${JSON.stringify((accounts.cashLocations 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(340px,1fr))', gap: 18, marginBottom: 18 }}>
         <div className="v2-panel">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-            <div style={{ fontSize: 11, fontWeight: 800, color: '#334e82', letterSpacing: 1.5, textTransform: 'uppercase' }}>📥 Clients se LENA hai</div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: '#334e82', letterSpacing: 1.5, textTransform: 'uppercase' }}>📥 To receive from clients</div>
             <b style={{ fontFamily: 'monospace', fontSize: 15, color: '#f59e0b' }}>{inr(totalReceivable)}</b>
           </div>
-          {receivables.length === 0 ? <div style={{ fontSize: 12, color: '#94a3b8', padding: '8px 0' }}>Sab clear ✓</div> :
+          {receivables.length === 0 ? <div style={{ fontSize: 12, color: '#94a3b8', padding: '8px 0' }}>All clear ✓</div> :
             receivables.map(({ d, amount }) => (
               <div key={d._id} onClick={() => onDealClick && onDealClick(d)} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '9px 0', borderBottom: '1px dashed #e3eaf7', cursor: 'pointer', gap: 8 }}>
                 <div style={{ flex: 1 }}>
@@ -15109,10 +15109,10 @@ Context: today=${today}, cashLocations=${JSON.stringify((accounts.cashLocations 
 
         <div className="v2-panel">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-            <div style={{ fontSize: 11, fontWeight: 800, color: '#334e82', letterSpacing: 1.5, textTransform: 'uppercase' }}>📤 Vendors ko DENA hai</div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: '#334e82', letterSpacing: 1.5, textTransform: 'uppercase' }}>📤 To pay to vendors</div>
             <b style={{ fontFamily: 'monospace', fontSize: 15, color: '#dc2626' }}>{inr(totalPayable)}</b>
           </div>
-          {payables.length === 0 ? <div style={{ fontSize: 12, color: '#94a3b8', padding: '8px 0' }}>Sab clear ✓</div> :
+          {payables.length === 0 ? <div style={{ fontSize: 12, color: '#94a3b8', padding: '8px 0' }}>All clear ✓</div> :
             payables.map((p, i) => (
               <div key={i} style={{ padding: '9px 0', borderBottom: '1px dashed #e3eaf7' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, cursor: p.breakdown.length === 1 ? 'pointer' : 'default' }}
@@ -15143,7 +15143,7 @@ Context: today=${today}, cashLocations=${JSON.stringify((accounts.cashLocations 
           <div style={{ fontSize: 11, fontWeight: 800, color: '#334e82', letterSpacing: 1.5, textTransform: 'uppercase' }}>🔁 Monthly Recurring</div>
           <button onClick={addRecurring} style={{ background: '#0d1b3e', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 12px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>+ Add Recurring</button>
         </div>
-        <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 10 }}>Har mahine specified day pe ledger me auto entry banti hai. Variable salary khaali chhod do — us mahine amount daal dena.</div>
+        <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 10 }}>An entry is added to the ledger automatically on the set day each month. Leave variable salaries blank and enter the amount that month.</div>
         {(accounts.recurring || []).map((r) => (
           <div key={r.id} style={{ border: '1px solid #eef2f8', borderRadius: 9, padding: '10px 12px', marginBottom: 8 }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr 60px 1fr auto', gap: 8, alignItems: 'center' }}>
@@ -15170,17 +15170,17 @@ Context: today=${today}, cashLocations=${JSON.stringify((accounts.cashLocations 
       {/* 5) AI LEDGER ENTRY */}
       <div className="v2-panel" style={{ marginBottom: 18, background: 'linear-gradient(180deg,#faf8ff,#fff)', borderColor: '#c4b5fd' }}>
         <div style={{ fontSize: 11, fontWeight: 800, color: '#5b21b6', letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 6 }}>🤖 AI Ledger Entry</div>
-        <div style={{ fontSize: 11.5, color: '#6b7a99', marginBottom: 12 }}>Seedha likho — <i>"Sahitya ne aaj 200 kharche Bazar MCC, maine wapas de diye"</i>, <i>"Nikhil ne 16000 diye cash mein"</i>, <i>"Bank se 5000 nikale Sahitya ke pass"</i>. AI parse karke ledger me daal dega.</div>
+        <div style={{ fontSize: 11.5, color: '#6b7a99', marginBottom: 12 }}>Just type what happened: <i>"Sahitya spent 200 at Bazar MCC today, I paid him back"</i>, <i>"Nikhil paid 16000 in cash"</i>, <i>"Withdrew 5000 from the bank, with Sahitya"</i>. AI turns it into ledger entries.</div>
         <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
           <input value={acctAiInput} onChange={(e) => setAcctAiInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !acctAiBusy) acctAiSend(); }}
-            placeholder="Seedha bolo…" style={{ flex: 1, border: '1px solid #d4c9f5', borderRadius: 9, padding: '11px 13px', fontSize: 12.5, outline: 'none' }} />
+            placeholder="Type what happened…" style={{ flex: 1, border: '1px solid #d4c9f5', borderRadius: 9, padding: '11px 13px', fontSize: 12.5, outline: 'none' }} />
           <button disabled={acctAiBusy || !acctAiInput.trim()} onClick={acctAiSend}
             style={{ background: acctAiBusy ? '#c4b5fd' : 'linear-gradient(135deg,#6d28d9,#8b5cf6)', color: '#fff', border: 'none', borderRadius: 9, padding: '0 18px', fontSize: 13, fontWeight: 800, cursor: acctAiBusy ? 'wait' : 'pointer' }}>{acctAiBusy ? '...' : 'Send'}</button>
         </div>
         {acctAiProposal && (
           <div style={{ border: '1px solid #ddd6fe', borderRadius: 10, padding: '12px 14px', background: '#fff' }}>
-            <div style={{ fontSize: 11, fontWeight: 800, color: '#5b21b6', marginBottom: 8 }}>AI ne ye samjha:</div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: '#5b21b6', marginBottom: 8 }}>AI understood this:</div>
             <div style={{ fontSize: 12, color: '#334e82', marginBottom: 10, fontStyle: 'italic' }}>{acctAiProposal.summary}</div>
             {(acctAiProposal.rows || []).map((r, i) => (
               <div key={i} style={{ padding: '7px 0', borderBottom: '1px dashed #f1f5f9', fontSize: 12 }}>
@@ -15191,7 +15191,7 @@ Context: today=${today}, cashLocations=${JSON.stringify((accounts.cashLocations 
                 <div style={{ marginTop: 4, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                   {r.queryTag
                     ? <span style={{ fontSize: 10, fontWeight: 800, padding: '1px 7px', borderRadius: 5, background: '#ede9fe', color: '#5b21b6' }}>🔗 {r.queryTag}{dealNumToName[r.queryTag] ? ' · ' + dealNumToName[r.queryTag] : ''}</span>
-                    : <span style={{ fontSize: 10, fontWeight: 700, color: '#b45309' }}>⚠️ Kisi query se tag nahi hua</span>}
+                    : <span style={{ fontSize: 10, fontWeight: 700, color: '#b45309' }}>⚠️ Not linked to a query</span>}
                 </div>
               </div>
             ))}
@@ -15213,7 +15213,7 @@ Context: today=${today}, cashLocations=${JSON.stringify((accounts.cashLocations 
 
         if (!acctOpenMonth) {
           return <div className="v2-panel">
-            <div style={{ fontSize: 11, fontWeight: 800, color: '#334e82', letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 14 }}>📖 Ledger — Month Choose Karo</div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: '#334e82', letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 14 }}>📖 Ledger: choose a month</div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 10 }}>
               {availableMonths.map((mk) => {
                 const rowsHere = ledger.filter((r) => monthKeyOf(r.date) === mk);
@@ -15312,7 +15312,7 @@ Context: today=${today}, cashLocations=${JSON.stringify((accounts.cashLocations 
             <div style={{ fontSize: 17, fontWeight: 800, marginTop: 2 }}>🔒 Unlock {unlockAsk.monthKey}</div>
           </div>
           <div style={{ padding: '18px 20px' }}>
-            <div style={{ fontSize: 12, color: '#6b7a99', marginBottom: 12, lineHeight: 1.5 }}>Pichle mahine ki entries edit karne ke liye password daaliye.</div>
+            <div style={{ fontSize: 12, color: '#6b7a99', marginBottom: 12, lineHeight: 1.5 }}>Enter your password to edit last month's entries.</div>
             <input type="password" autoFocus value={unlockPw} onChange={(e) => setUnlockPw(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !unlockBusy && unlockPw) doUnlock(); }}
               placeholder="Password" style={{ width: '100%', border: '1px solid #d4e0f5', borderRadius: 8, padding: '11px 13px', fontSize: 13, outline: 'none', marginBottom: 14 }} />
@@ -16802,8 +16802,8 @@ function FlyerStudioPage() {
       </div>
       <p style={{ color: '#5a6b8c', fontSize: 13, marginBottom: 20, lineHeight: 1.6 }}>
         {flyerMode === 'fare'
-          ? 'Vendor B2B flyer upload karo → AI prices/routes/dates extract karega → apna markup daalo → Voyage-Ed branded flyer JPEG mein download karo.'
-          : 'Trip details enter karo — destination, flights (single/return/multi), hotels (photo + name + stars + room + inclusions, up to 4), aur price. Live preview aa jaayega, JPEG download karke share karo.'}
+          ? 'Upload a vendor B2B flyer → AI reads the prices, routes and dates → add your markup → download a Voyage-Ed branded flyer as JPEG.'
+          : 'Enter the trip details: destination, flights (single/return/multi), hotels (photo, name, stars, room, inclusions, up to 4) and price. See a live preview, then download the JPEG and share it.'}
       </p>
 
       {flyerMode === 'package' && <PackageFlyerContent />}
@@ -16859,11 +16859,11 @@ function FlyerStudioPage() {
           </div>
 
           <div style={{ background: '#fff', borderRadius: 14, padding: 20, border: '1px solid #c9961a' }}>
-            <div style={{ fontSize: 13, fontWeight: 700, color: '#0d1b3e', marginBottom: 10 }}>3. Markup — har price mein ye amount add hoga</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#0d1b3e', marginBottom: 10 }}>3. Markup: this amount is added to every price</div>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
               <span style={{ fontSize: 20, fontWeight: 800, color: '#c9961a' }}>+ ₹</span>
               <input type="number" value={markup} onChange={(e) => setMarkup(e.target.value)} placeholder="e.g. 2000" style={{ ...inputStyle, width: 140, fontSize: 18, fontWeight: 800, color: '#0d1b3e' }} />
-              <span style={{ fontSize: 12, color: '#6b7a99' }}>per fare. Sab dates pe apply hoga. (0 daalo agar markup nahi chahiye.)</span>
+              <span style={{ fontSize: 12, color: '#6b7a99' }}>per fare. Applies to all dates. (Enter 0 for no markup.)</span>
               <button
                 type="button"
                 onClick={applyMarkupAndContinue}
@@ -16881,7 +16881,7 @@ function FlyerStudioPage() {
         <div>
           <div style={{ background: '#fff', borderRadius: 14, padding: 20, border: '1px solid #e3eaf7', marginBottom: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#0d1b3e' }}>4. Preview — kaisi lag rahi hai?</div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: '#0d1b3e' }}>4. Preview: how does it look?</div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button type="button" onClick={() => setShowEdit((v) => !v)} disabled={reviewing} style={{ background: '#fff', color: '#0d1b3e', border: '1.5px solid #c9961a', borderRadius: 10, padding: '9px 18px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>
                   ✏️ Edit
@@ -16906,13 +16906,13 @@ function FlyerStudioPage() {
             {showEdit && (
               <div style={{ background: '#fdf9ee', border: '1px solid #c9961a', borderRadius: 10, padding: 14, marginBottom: 12 }}>
                 <div style={{ fontSize: 12, color: '#0d1b3e', marginBottom: 8, fontWeight: 700 }}>
-                  Kya edit karna hai? Hinglish mein likho — AI samjhega.
+                  What should change? Type it in plain words.
                 </div>
                 <textarea
                   value={editText}
                   onChange={(e) => setEditText(e.target.value)}
                   rows={3}
-                  placeholder={'Examples:\n• "17 Nov wali row hataa do"\n• "title change karke Fly to Dubai kar do"\n• "Air India section ka baggage 40kg kar do"\n• "sab prices pe 1000 aur add kar do"'}
+                  placeholder={'Examples:\n• "Remove the 17 Nov row"\n• "Change the title to Fly to Dubai"\n• "Set the Air India baggage to 40kg"\n• "Add 1000 to all prices"'}
                   style={{ ...inputStyle, width: '100%', resize: 'vertical', fontSize: 12.5, fontFamily: 'inherit' }}
                 />
                 <div style={{ display: 'flex', gap: 8, marginTop: 10, justifyContent: 'flex-end' }}>
@@ -16931,7 +16931,7 @@ function FlyerStudioPage() {
           </div>
 
           <div style={{ marginTop: 10, fontSize: 11, color: '#6b7a99', textAlign: 'center' }}>
-            💡 Default: <b>1080×1350</b> (Instagram Post 4:5). Story aur Square options bhi hain — WhatsApp, Instagram, email ke liye ready.
+            💡 Default: <b>1080×1350</b> (Instagram Post 4:5). Story and Square sizes are available too, ready for WhatsApp, Instagram and email.
           </div>
         </div>
       )}
@@ -17248,7 +17248,7 @@ function ReportsV2({ leads }) {
           )}
         </div>
         <p style={{ fontSize: 12, color: '#6b7a99', marginTop: -12, marginBottom: 16 }}>
-          Sabhi pending payments client-wise, aging buckets ke saath. 90+ days wale sabse critical — call ya WhatsApp reminder abhi bhejo.
+          All pending payments by client, in aging buckets. 90+ days are the most critical. Call or send a WhatsApp reminder now.
         </p>
         {clientDues.list.length === 0 ? (
           <div style={{ fontSize: 13, color: '#059669', padding: '20px 0', textAlign: 'center', fontWeight: 600 }}>✓ All client payments up to date — no dues pending.</div>
@@ -17290,7 +17290,7 @@ function ReportsV2({ leads }) {
                   const critical = x.bucket === '90+';
                   const stale = x.bucket === '61-90';
                   const phone = String(x.deal.clientPhone || '').replace(/[^\d+]/g, '');
-                  const waMsg = `Hi ${x.deal.clientName || 'Sir/Ma\'am'}, gentle reminder — trip ${x.deal.destination || ''} ke liye pending payment ₹${x.balance.toLocaleString('en-IN')} hai. Please arrange at your earliest convenience. — Voyage-Ed`;
+                  const waMsg = `Hi ${x.deal.clientName || 'Sir/Ma\'am'}, gentle reminder — a payment of ₹${x.balance.toLocaleString('en-IN')} is pending for your ${x.deal.destination || ''} trip. Please arrange at your earliest convenience. — Voyage-Ed`;
                   return (
                     <tr key={i}>
                       <td style={{ fontFamily: 'monospace', fontWeight: 700, color: '#334e82', cursor: 'pointer' }} onClick={() => window.__voyagePagesNav && window.__voyagePagesNav('deals')}>{x.deal.dealNumber || '—'}</td>
@@ -17326,7 +17326,7 @@ function ReportsV2({ leads }) {
           )}
         </div>
         <p style={{ fontSize: 12, color: '#6b7a99', marginTop: -12, marginBottom: 16 }}>
-          Sabhi active deals ke pending vendor payments ek jagah, vendor-wise consolidated. Cash flow planning aur vendor relationships dono ke liye.
+          Pending vendor payments across all active deals, grouped by vendor. Useful for cash flow planning and vendor relationships.
         </p>
         {vendorDues.list.length === 0 ? (
           <div style={{ fontSize: 13, color: '#059669', padding: '20px 0', textAlign: 'center', fontWeight: 600 }}>✓ All vendors paid up — no pending vendor payments.</div>
@@ -17422,7 +17422,7 @@ function ReportsV2({ leads }) {
           </div>
         </div>
         <p style={{ fontSize: 12, color: '#6b7a99', marginTop: -12, marginBottom: 16 }}>
-          Sabhi upcoming trips ek monthly view mein — kaunsa client kab jaa raha hai. Dots stage se colored (booked green, quoted blue, etc.).
+          All upcoming trips in a monthly view, showing which client travels when. Dots are coloured by stage (booked green, quoted blue, etc.).
         </p>
         {(() => {
           const firstDay = new Date(calMonth.year, calMonth.month, 1);
@@ -17942,7 +17942,7 @@ function LMSStudentsV2() {
   useEffect(() => { const t = setTimeout(loadStudents, 300); return () => clearTimeout(t); }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const deleteStudent = async (s) => {
-    if (!window.confirm(`Delete ${s.name} (${s.username})? Chat history bhi delete ho jaayegi, undo nahi hoga.`)) return;
+    if (!window.confirm(`Delete ${s.name} (${s.username})? Chat history is deleted too. This cannot be undone.`)) return;
     try {
       const res = await fetch(`${apiBase()}/api/admin/lms/students/${s._id}`, { method: 'DELETE', headers: authHeaders() });
       if (!res.ok) throw new Error('Delete failed');
@@ -17971,7 +17971,7 @@ function LMSStudentsV2() {
       <main className="v2-page">
         <div className="v2-page-header"><h1 className="v2-page-title">◉ GDS Students</h1></div>
         <div style={{ padding: 40, textAlign: 'center', color: '#6b7a99' }}>
-          Only admins can manage LMS students. Vishal se access maango.
+          Only admins can manage LMS students. Ask Vishal for access.
         </div>
       </main>
     );
@@ -17990,7 +17990,7 @@ function LMSStudentsV2() {
           <p className="v2-page-sub">Manage Amadeus training students, their logins, and the AI tutor's QRG.</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button className="v2-cta" onClick={copyLoginUrl} style={{ fontSize: 12, background: '#334e82' }} title="Student login URL copy karo — WhatsApp pe bhejne ke liye">🔗 Copy Login URL</button>
+          <button className="v2-cta" onClick={copyLoginUrl} style={{ fontSize: 12, background: '#334e82' }} title="Copy the student login URL to send on WhatsApp">🔗 Copy Login URL</button>
           <button className="v2-cta" onClick={() => setShowQrg(true)} style={{ fontSize: 12, background: '#6b7a99' }}>📄 Manage QRG</button>
           <button className="v2-cta" onClick={() => setShowNew(true)} style={{ fontSize: 12, background: 'linear-gradient(135deg,#c9961a,#f0c842)', color: '#0d1b3e', fontWeight: 800 }}>+ Add Student</button>
         </div>
@@ -18021,7 +18021,7 @@ function LMSStudentsV2() {
         <div style={{ padding: 40, textAlign: 'center', color: '#6b7a99' }}>Loading students…</div>
       ) : students.length === 0 ? (
         <div style={{ padding: 40, textAlign: 'center', color: '#6b7a99' }}>
-          {q ? 'No students match that search.' : 'Abhi tak koi student add nahi kiya. "+ Add Student" se shuru karo.'}
+          {q ? 'No students match that search.' : 'No students added yet. Start with "+ Add Student".'}
         </div>
       ) : (
         <div style={{ background: '#fff', borderRadius: 12, overflow: 'hidden', boxShadow: '0 4px 16px rgba(13,27,62,0.06)' }}>
@@ -18127,9 +18127,9 @@ function LMSStudentFormModal({ student, onClose, onSaved }) {
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
   const submit = async () => {
-    if (!form.username || !form.name) { setErr('Username aur name zaroori hai'); return; }
-    if (!isEdit && !form.password) { setErr('Password zaroori hai'); return; }
-    if (form.password && form.password.length < 6) { setErr('Password kam se kam 6 characters ka ho'); return; }
+    if (!form.username || !form.name) { setErr('Username and name are required'); return; }
+    if (!isEdit && !form.password) { setErr('Password is required'); return; }
+    if (form.password && form.password.length < 6) { setErr('Password must be at least 6 characters'); return; }
     setSaving(true); setErr('');
     try {
       const body = { ...form };
@@ -18190,7 +18190,7 @@ function LMSStudentFormModal({ student, onClose, onSaved }) {
       </div>
       {isEdit && (
         <div style={{ fontSize: 11, color: '#6b7a99', background: '#f8fafd', padding: '8px 12px', borderRadius: 6, borderLeft: '3px solid #c9961a' }}>
-          Password field blank chhodoge toh pehle wala password rahega. Reset karna hai toh naya password type karo.
+          Leave the password blank to keep the current one. To reset it, type a new password.
         </div>
       )}
     </ModalShell>
@@ -18238,7 +18238,7 @@ function LMSStudentChatsModal({ student, onClose }) {
           {loading ? (
             <div style={{ padding: 30, textAlign: 'center', color: '#6b7a99' }}>Loading…</div>
           ) : chats.length === 0 ? (
-            <div style={{ padding: 30, textAlign: 'center', color: '#6b7a99' }}>Abhi tak koi chat nahi — student ne login karke questions puche nahi hain.</div>
+            <div style={{ padding: 30, textAlign: 'center', color: '#6b7a99' }}>No chats yet. The student has not asked any questions.</div>
           ) : chats.map((c) => (
             <div key={c._id} style={{ marginBottom: 18, borderBottom: '1px dashed #e3eaf7', paddingBottom: 14 }}>
               <div style={{ fontSize: 10, color: '#8894b0', fontWeight: 700, letterSpacing: 0.5, marginBottom: 6, textTransform: 'uppercase' }}>
@@ -18322,7 +18322,7 @@ function LMSQrgModal({ onClose }) {
         {hasQrg ? (
           <><b>✓ QRG loaded:</b> {currentLen.toLocaleString()} characters active. Last updated {cfg?.qrgUpdatedAt ? new Date(cfg.qrgUpdatedAt).toLocaleString('en-IN') : 'never'}.</>
         ) : (
-          <><b>⚠ No QRG uploaded yet.</b> Students ko AI tutor answer nahi de paayega jab tak QRG upload nahi hota. Niche se .txt file upload karo.</>
+          <><b>⚠ No QRG uploaded yet.</b> The AI tutor cannot answer students until a QRG is uploaded. Upload a .txt file below.</>
         )}
       </div>
 
@@ -18330,7 +18330,7 @@ function LMSQrgModal({ onClose }) {
         <input type="file" accept=".txt,.md" onChange={handleFile} style={{ fontSize: 13, color: '#6b7a99' }} />
         {qrgText && <div style={{ fontSize: 11, color: '#15803d', marginTop: 6 }}>✓ Ready to upload — {qrgText.length.toLocaleString()} characters. Click Save.</div>}
         <div style={{ fontSize: 11, color: '#6b7a99', marginTop: 4 }}>
-          QRG PDF se text extract karke .txt mein save karo, phir upload. Quick way: PDF kholo → Ctrl+A → copy → paste into Notepad → save as qrg.txt
+          Save the text of the QRG PDF as a .txt file, then upload it. Quick way: open the PDF → Ctrl+A → copy → paste into Notepad → save as qrg.txt
         </div>
       </Field>
 
@@ -18430,14 +18430,14 @@ function FloatingAIAssistant({ leads, currentDeal }) {
       const system = `You are the AI assistant inside Voyage-Ed Travels CRM. You help the owner run their travel business.
 You can either ANSWER a question about their data, or return an ACTION for the app to perform.
 Respond with ONLY a JSON object, no markdown, in this shape:
-{"reply":"short friendly reply in Hinglish or English","action":{"type":"...","payload":{...}}}
+{"reply":"short friendly reply in English","action":{"type":"...","payload":{...}}}
 Valid action types (use null if just answering):
 - "goto": payload {screen} where screen is "dashboard"|"leads"|"deals"|"clients"|"reports"|"accounts"|"vendors"|"tasks"|"users"
 - "open_dues": open the vendor dues board on dashboard
 - "open_reports": jump to Reports page
 - "search_deals": payload {query} — user wants to find a specific deal
 Current CRM snapshot: ${JSON.stringify(snapshot())}
-Be concise. Answer in the same language the user asked (Hindi/English/Hinglish). Include specific numbers and client names from the snapshot when relevant. If asked to do something you have no action for, explain politely with action null.`;
+Be concise. Always answer in English, even if the user writes in Hindi or Hinglish. Include specific numbers and client names from the snapshot when relevant. If asked to do something you have no action for, explain politely with action null.`;
       const res = await fetch(`${apiBase()}/api/chat`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 600, system, messages: [{ role: 'user', content: q }] }),
@@ -18480,7 +18480,7 @@ Be concise. Answer in the same language the user asked (Hindi/English/Hinglish).
             <button onClick={runAI} disabled={thinking} style={{ background: 'linear-gradient(135deg,#4169E1,#5b7fff)', border: 'none', borderRadius: 9, color: '#fff', padding: '0 15px', fontWeight: 800, cursor: thinking ? 'wait' : 'pointer', fontSize: 14 }}>➤</button>
           </div>
           <div style={{ padding: '0 12px 12px', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {['Hot leads dikhao', 'Kitna collect karna hai?', 'Aaj ke follow-ups', 'Vendor dues kaha hai'].map((s) => (
+            {['Show hot leads', 'How much is left to collect?', 'Follow-ups for today', 'Show vendor dues'].map((s) => (
               <span key={s} onClick={() => setInput(s)} style={{ fontSize: 11, background: '#eef3fc', border: '1px solid #4169E1', color: '#4169E1', padding: '4px 9px', borderRadius: 20, cursor: 'pointer' }}>{s}</span>
             ))}
           </div>
@@ -18576,7 +18576,7 @@ export default function V2Pages() {
             <div style={{ fontSize: 48, marginBottom: 12 }}>🔐</div>
             <div style={{ fontSize: 20, fontWeight: 800, color: '#0d1b3e', marginBottom: 8 }}>Login required</div>
             <div style={{ fontSize: 13, color: '#6b7a99', maxWidth: 340, lineHeight: 1.5, marginBottom: 20 }}>
-              Aap logged out ho — session expire ho gaya ya ye phone pe pehli baar login karna hai. Login karo, sab kuch wapas load ho jayega.
+              You are logged out. Your session expired, or this is your first login on this device. Log in and everything will load again.
             </div>
             <button
               onClick={() => {
@@ -18625,7 +18625,7 @@ export default function V2Pages() {
   const staleBanner = (stale && staleSince) ? (
     <div style={{ background: '#fef3c7', border: '1px solid #fbbf24', color: '#7a5c10', padding: '9px 14px', borderRadius: 10, fontSize: 12.5, margin: '10px 20px 0', display: 'flex', alignItems: 'center', gap: 10 }}>
       <span style={{ fontSize: 16 }}>⚠️</span>
-      <span style={{ flex: 1 }}>Server se connect nahi ho paya — dikha rahe hain <b>cached data</b> ({new Date(staleSince).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} tak ka). Naye edits jab connection wapas aayega tab save honge.</span>
+      <span style={{ flex: 1 }}>Could not reach the server. Showing <b>cached data</b> (as of {new Date(staleSince).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}). New edits can be saved once the connection is back.</span>
       <button onClick={refetch} style={{ background: '#7a5c10', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 12px', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>↻ Retry</button>
     </div>
   ) : null;

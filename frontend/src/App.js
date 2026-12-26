@@ -276,7 +276,7 @@ function PPHelper({onApply}){
   const [aPP,setAPP]=React.useState(""); const [aN,setAN]=React.useState("");
   const [cPP,setCPP]=React.useState(""); const [cN,setCN]=React.useState("");
   const tot=(Number(aPP)||0)*(Number(aN)||0)+(Number(cPP)||0)*(Number(cN)||0);
-  if(!open) return <button onClick={()=>setOpen(true)} style={{marginTop:4,background:"transparent",border:"none",padding:0,fontSize:10,color:"#6d28d9",fontWeight:700,cursor:"pointer",textDecoration:"underline"}}>👥 per-person se nikaalo</button>;
+  if(!open) return <button onClick={()=>setOpen(true)} style={{marginTop:4,background:"transparent",border:"none",padding:0,fontSize:10,color:"#6d28d9",fontWeight:700,cursor:"pointer",textDecoration:"underline"}}>👥 calculate from per-person</button>;
   const S={width:70,border:"1px solid #d4e0f5",borderRadius:6,padding:"4px 6px",fontSize:10.5,outline:"none"};
   const row=(lbl,pp,setPP,n,setN)=>(
     <div style={{display:"flex",gap:5,alignItems:"center",marginBottom:4}}>
@@ -807,7 +807,7 @@ const defaultAccounts = () => ({
     {id:uid(), name:"Claude API",        amount:"2400",  day:29, kind:"expense",         active:true, note:"AI"},
     {id:uid(), name:"Gursimran salary",  amount:"3000",  day:9,  kind:"salary",          active:true, note:""},
     {id:uid(), name:"Harman salary",     amount:"",      day:27, kind:"salary",          active:true, note:"joined 27 Jul 2026 — first month pro-rated on 15 Aug"},
-    {id:uid(), name:"GST payment",       amount:"",      day:16, kind:"gst",             active:true, note:"Sarkar ko GST — har mahine 14-16 tarik amount decide karke daalein"},
+    {id:uid(), name:"GST payment",       amount:"",      day:16, kind:"gst",             active:true, note:"GST to the government. Decide and enter the amount on the 14th-16th of each month"},
     {id:uid(), name:"Vishal salary",     amount:"",      day:16, kind:"salary",          active:true, note:"variable — enter each month"},
     {id:uid(), name:"Sahitya salary",    amount:"",      day:16, kind:"salary",          active:true, note:"variable — enter each month"},
   ],
@@ -1116,7 +1116,7 @@ function SectorRow({sector, onChange, onRemove, showRemove, label}) {
           <input type="date" value={sector.date} onChange={e=>onChange({...sector,date:e.target.value})} />
         </div>
         <div>
-          <span className="lbl">Arr Date <span style={{opacity:.55,fontSize:9}}>(next-day ho toh)</span></span>
+          <span className="lbl">Arr Date <span style={{opacity:.55,fontSize:9}}>(if next day)</span></span>
           <input type="date" value={sector.arrDate||""} onChange={e=>onChange({...sector,arrDate:e.target.value})} />
         </div>
         <div>
@@ -1293,7 +1293,7 @@ export default function TravelCRM() {
       const system=`You are the AI assistant inside Voyage-Ed Travels CRM. You help the owner run their travel business by hand.
 You can either ANSWER a question about their data, or return an ACTION for the app to perform.
 Respond with ONLY a JSON object, no markdown, in this shape:
-{"reply":"short friendly reply in Hinglish or English","action":{"type":"...","payload":{...}}}
+{"reply":"short friendly reply in English","action":{"type":"...","payload":{...}}}
 Valid action types (use null if just answering):
 - "create_deal": payload {clientName, contactNo?, destination?, stage?, priority?, leadSource?, followUpDate?(YYYY-MM-DD)} — creates a new deal
 - "open_filter": payload {filter} where filter is one of "followup","hot","collect","pay" — opens that list on dashboard
@@ -1370,7 +1370,7 @@ Be concise. If asked to do something you have no action for, explain politely in
         bySource: LEAD_SOURCES.map(s=>({source:s,count:allDeals.filter(d=>d.leadSource===s).length})).filter(x=>x.count>0),
       };
 
-      const system=`You are the Chief of Staff for Voyage-Ed Travels, an Indian travel agency. Read the business data and write a sharp, motivating DAILY BRIEF for the owner (Vishal). Be specific and action-oriented — name clients, amounts, and exactly what to do today. Use short sections with emojis as headers. Keep it under 250 words. Write in friendly Hinglish (mix Hindi+English naturally). Prioritise: money to collect, hot leads to close, follow-ups due, and one smart strategic observation. End with a one-line motivational push.`;
+      const system=`You are the Chief of Staff for Voyage-Ed Travels, an Indian travel agency. Read the business data and write a sharp, motivating DAILY BRIEF for the owner (Vishal). Be specific and action-oriented — name clients, amounts, and exactly what to do today. Use short sections with emojis as headers. Keep it under 250 words. Write in clear, friendly English. Prioritise: money to collect, hot leads to close, follow-ups due, and one smart strategic observation. End with a one-line motivational push.`;
       const userMsg="Here is today's business data:\n"+JSON.stringify(snapshot,null,1);
       const res=await fetch(`${API_BASE}/api/chat`,{
         method:"POST",headers:{"Content-Type":"application/json"},
@@ -1493,7 +1493,7 @@ The days array length MUST equal ${skeleton.length}. Inclusions/exclusions: 5-7 
     const pkgs = sibsAll
       .filter(p=>!isFrozenPkg(p,sibsAll))
       .filter(p=>(p.destination||"").trim() || (p.hotelVendors||[]).length || (p.flightVendors||[]).length);
-    if(pkgs.length<2){ window.veToast && window.veToast("Is enquiry mein sirf ek active destination hai — normal quotation use karo","warning"); return; }
+    if(pkgs.length<2){ window.veToast && window.veToast("This enquiry has only one active destination. Use the normal quotation","warning"); return; }
     setQuoteBusy(true);
     try {
       const bodies=[]; const failed=[];
@@ -1506,7 +1506,7 @@ The days array length MUST equal ${skeleton.length}. Inclusions/exclusions: 5-7 
           bodies.push({html, inner:m?m[1]:html, dest:p.destination||"Package "+(i+1)});
         }catch(err){ failed.push(p.destination||("Package "+(i+1))); }
       }
-      if(!bodies.length) throw new Error("Koi bhi package build nahi hua");
+      if(!bodies.length) throw new Error("No package could be built");
       // Reuse the first document's <head> (all packages share identical CSS),
       // then stack each destination with a print page-break between them.
       const first=bodies[0].html;
@@ -1516,7 +1516,7 @@ The days array length MUST equal ${skeleton.length}. Inclusions/exclusions: 5-7 
       const w=window.open("","_blank");
       if(!w){ window.veToast && window.veToast("Allow popups to view the quotation","warning"); return; }
       w.document.write(combined); w.document.close();
-      window.veToast && window.veToast(`✅ ${bodies.length} destinations ek PDF mein`+(failed.length?` (${failed.join(", ")} skip hue)`:""), failed.length?"warning":"success");
+      window.veToast && window.veToast(`✅ ${bodies.length} destinations in one PDF`+(failed.length?` (${failed.join(", ")} skipped)`:""), failed.length?"warning":"success");
     } catch(e){
       window.veToast && window.veToast("Combined quotation failed: "+e.message,"error");
     } finally { setQuoteBusy(false); }
@@ -1560,7 +1560,7 @@ The days array length MUST equal ${skeleton.length}. Inclusions/exclusions: 5-7 
         balance: sell-recv>0?sell-recv:null,
         remarks:deal.remarks||"",
       };
-      const system=`You are a top travel-sales coach for Voyage-Ed Travels (India). Prepare the owner for a phone call with this client. Output a tight, practical CALL SCRIPT in friendly Hinglish with these sections (use emoji headers):
+      const system=`You are a top travel-sales coach for Voyage-Ed Travels (India). Prepare the owner for a phone call with this client. Output a tight, practical CALL SCRIPT in warm, natural English with these sections (use emoji headers):
 🎯 Goal of this call (1 line, based on the pipeline stage)
 👋 Opening line (warm, personalised)
 💬 Key talking points (3-4 bullets using the actual trip + price details)
@@ -1767,7 +1767,7 @@ ${text}
   };
   async function runAIExtract(){
     if(!aiX) return;
-    if(!aiXText.trim()&&aiXImgs.length===0){ window.veToast("Pic paste karo ya email text daalo","warning"); return; }
+    if(!aiXText.trim()&&aiXImgs.length===0){ window.veToast("Paste a picture or enter the email text","warning"); return; }
     setAiXBusy(true);
     // One attachment → one content block. PDFs go as documents, images as images.
     const blockOf=(d)=>{
@@ -1784,14 +1784,14 @@ ${text}
       const res=await fetch(`${API_BASE}/api/chat`,{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:8000,system:AIX_SYS[aiX],messages:[{role:"user",content}]})});
       let data;
-      try{ data=await res.json(); }catch{ throw new Error(`Server ne jawab nahi diya (HTTP ${res.status})`); }
+      try{ data=await res.json(); }catch{ throw new Error(`The server did not respond (HTTP ${res.status})`); }
       if(!res.ok||data.error) throw new Error((data.error&&(data.error.message||data.error))||`API error (HTTP ${res.status})`);
       const txt=((data.content||[]).map(c=>c.text||"").join("")||"").replace(/```json|```/g,"").trim();
-      if(!txt) throw new Error("AI ne khaali jawab diya — file shayad padhi nahi gayi");
+      if(!txt) throw new Error("AI returned nothing. The file may not have been readable");
       try{ return JSON.parse(txt); }
       catch{
-        if(data.stop_reason==="max_tokens") throw new Error("Bahut saare documents ek saath — thode kam karke try karo");
-        throw new Error("AI ka jawab samajh nahi aaya — pic saaf hai?");
+        if(data.stop_reason==="max_tokens") throw new Error("Too many documents at once. Try with fewer");
+        throw new Error("Could not understand the AI response. Is the picture clear?");
       }
     };
     try{
@@ -1833,7 +1833,7 @@ ${text}
         const nv={...emptyFlightVendor(),name:j.vendorName||"AI Extracted",costPrice:j.costPrice!=null?String(j.costPrice):"",flightType:ftype,sectors:secs,returnSectors:retSecs.length?retSecs:[emptySector()]};
         setDeal(d=>({...d,flightVendors:[...(d.flightVendors||[]),nv]}));
         const tlabel = ftype==="return"?"return (2-way)":ftype==="multi-city"?"multi-city":"one-way";
-        window.veToast("✅ "+tlabel+" flight — "+secs.length+(retSecs.length?"+"+retSecs.length:"")+" sector(s) bhar diye. Check kar lo","success");
+        window.veToast("✅ "+tlabel+" flight — "+secs.length+(retSecs.length?"+"+retSecs.length:"")+" sector(s) filled in. Please check","success");
       }else if(aiX==="train"){
         const mapSeg=(x)=>({...emptyTrainSegment(),
           trainNo:x.trainNo||"", trainName:x.trainName||"",
@@ -1857,13 +1857,13 @@ ${text}
           tripType:ttype, segments:segs, returnSegments:retSegs.length?retSegs:[emptyTrainSegment()]};
         setDeal(d=>({...d,trainVendors:[...(d.trainVendors||[]),nv]}));
         const tlabel = ttype==="return"?"return (2-way)":ttype==="multi-city"?"multi-city":"one-way";
-        window.veToast("✅ "+tlabel+" train — "+segs.length+(retSegs.length?"+"+retSegs.length:"")+" segment(s) bhar diye. Check kar lo","success");
+        window.veToast("✅ "+tlabel+" train — "+segs.length+(retSegs.length?"+"+retSegs.length:"")+" segment(s) filled in. Please check","success");
       }else if(aiX==="hotel"){
         const hs=(j.hotels||[]);
         if(!hs.length) throw new Error("no hotels");
         const nvs=hs.map(h=>({...emptyHotelVendor(),name:h.vendorName||"AI Extracted",city:h.city||"",hotelName:h.hotelName||"",starRating:h.starRating||"",roomCategory:h.roomCategory||"Deluxe Room",checkIn:h.checkIn||"",checkOut:h.checkOut||"",costPrice:h.costPrice!=null?String(h.costPrice):""}));
         setDeal(d=>({...d,hotelVendors:[...(d.hotelVendors||[]),...nvs]}));
-        window.veToast("✅ "+nvs.length+" hotel(s) bhar diye — check/edit kar lo","success");
+        window.veToast("✅ "+nvs.length+" hotel(s) filled in. Check and edit if needed","success");
       }else if(aiX==="ticket"){
         if(!j.pnr && !(j.segments||[]).length) throw new Error("no ticket data");
         const t={id:uid(), pnr:(j.pnr||"").toUpperCase(), airlineCode:j.airlineCode||"", airlineName:j.airlineName||"",
@@ -1893,17 +1893,17 @@ ${text}
           });
           return {...d,travellers};
         });
-        window.veToast("✅ "+ts.length+" traveller(s) ID se bhar diye — check kar lo","success");
+        window.veToast("✅ "+ts.length+" traveller(s) filled in from ID. Please check","success");
       }else{
         if(!(j.itinerary||"").trim()) throw new Error("no itinerary");
         const nv={...emptyLandVendor(),name:j.vendorName||"AI Extracted",itinerary:j.itinerary,costPrice:j.costPrice!=null?String(j.costPrice):""};
         setDeal(d=>({...d,landVendors:[...(d.landVendors||[]),nv]}));
-        window.veToast("✅ Day-wise itinerary bhar di — check/edit kar lo","success");
+        window.veToast("✅ Day-wise itinerary filled in. Check and edit if needed","success");
       }
       setAiX(null); setAiXText(""); setAiXImgs([]);
     }catch(e){
       const msg=(e&&e.message)?String(e.message).slice(0,140):"";
-      window.veToast("⚠️ "+(msg||"Extract nahi ho paya — pic saaf hai? Ya text paste karke try karo"),"error");
+      window.veToast("⚠️ "+(msg||"Could not extract the details. Is the picture clear? Or try pasting the text"),"error");
       console.error("AI extract failed:",e);
     }
     setAiXBusy(false);
@@ -1946,7 +1946,7 @@ ${text}
       const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
       a.download="voyage-ed-backup-"+new Date().toISOString().slice(0,10)+".json";
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
-      window.veToast && window.veToast(list.length+" deals ka backup download ho gaya — isse Google Drive/email me safe rakho ✅","success");
+      window.veToast && window.veToast(list.length+" deals backed up and downloaded. Keep the file safe in Google Drive or email ✅","success");
     }catch(e){ window.veToast && window.veToast("Backup failed: "+e.message,"error"); }
   };
   const importDealsFile=(file)=>{
@@ -1955,7 +1955,7 @@ ${text}
       try{
         const j=JSON.parse(rd.result);
         const incoming=Array.isArray(j)?j:(j&&Array.isArray(j.deals))?j.deals:null;
-        if(!incoming) throw new Error("valid backup file nahi hai");
+        if(!incoming) throw new Error("not a valid backup file");
         const cur=loadAllDeals(); const map={};
         cur.forEach(d=>{ if(d&&d._localId) map[d._localId]=d; });
         let added=0,updated=0;
@@ -1967,7 +1967,7 @@ ${text}
         });
         const merged=Object.values(map);
         saveAllDeals(merged); setAllDeals(merged);
-        window.veToast && window.veToast("Restore done ✅ "+added+" nayi deals, "+updated+" updated (newer). Total: "+merged.length,"success");
+        window.veToast && window.veToast("Restore done ✅ "+added+" new deals, "+updated+" updated (newer). Total: "+merged.length,"success");
       }catch(e){ window.veToast && window.veToast("Restore failed: "+e.message,"error"); }
     };
     rd.readAsText(file);
@@ -1980,7 +1980,7 @@ ${text}
     delete copy._id;
     const all=loadAllDeals(); all.unshift(copy); saveAllDeals(all); setAllDeals(all);
     setDeal(copy); saveDeal(copy);
-    window.veToast && window.veToast("Deal duplicate ho gayi — same package, payments/refunds fresh. Client name update kar lo ✏️","success");
+    window.veToast && window.veToast("Deal duplicated: same package, payments and refunds reset. Update the client name ✏️","success");
   };
   // ── Per-room allocation (CRM 3.0) — who sleeps where, priced per room ──
   const setHotelRooms=(hid,mut)=>setDeal(d=>({...d,hotelVendors:(d.hotelVendors||[]).map(v=>{
@@ -2017,7 +2017,7 @@ ${text}
           <input type="checkbox" checked={!!hv.roomPricing} onChange={()=>setHotelRooms(hv.id,v=>({...v,roomPricing:!v.roomPricing}))}/> Per-room pricing
         </label>
       </div>
-      {rooms.length===0&&<div style={{fontSize:11,color:"#94a3b8",padding:"4px 0"}}>Koi room nahi. "+ Add Room" se rooms banao, phir travellers assign karo.</div>}
+      {rooms.length===0&&<div style={{fontSize:11,color:"#94a3b8",padding:"4px 0"}}>No rooms yet. Create rooms with "+ Add Room", then assign travellers.</div>}
       {rooms.map((r,i)=>(
         <div key={r.id} style={{border:"1px solid #e3eaf7",borderRadius:9,padding:"9px 11px",marginBottom:7,background:"#fff"}}>
           <div style={{display:"flex",gap:7,alignItems:"center",flexWrap:"wrap",marginBottom:7}}>
@@ -2040,7 +2040,7 @@ ${text}
               const here=(r.travellerIds||[]).includes(t.id);
               const elsewhere=!here&&assigned.has(t.id);
               return <button key={t.id} onClick={()=>toggleRoomTraveller(hv.id,r.id,t.id)}
-                title={elsewhere?"Doosre room mein hai — click karke yahan le aao":""}
+                title={elsewhere?"In another room. Click to move here":""}
                 style={{border:"1px solid "+(here?"#0891b2":"#e8edf6"),background:here?"#e0f7fb":"#fff",
                   color:here?"#0e7490":elsewhere?"#c3cddf":"#94a3b8",borderRadius:20,padding:"3px 10px",fontSize:10,fontWeight:700,cursor:"pointer",opacity:elsewhere?.55:1}}>
                 {here?"✓ ":""}{travellerName(t)}
@@ -2049,7 +2049,7 @@ ${text}
           </div>
         </div>
       ))}
-      {rooms.length>0&&unassigned.length>0&&<div style={{fontSize:10.5,color:"#b45309",marginTop:4}}>⚠️ {unassigned.length} traveller abhi kisi room mein nahi: {unassigned.map(travellerName).join(", ")}</div>}
+      {rooms.length>0&&unassigned.length>0&&<div style={{fontSize:10.5,color:"#b45309",marginTop:4}}>⚠️ {unassigned.length} traveller(s) not in a room yet: {unassigned.map(travellerName).join(", ")}</div>}
     </div>;
   };
 
@@ -2110,7 +2110,7 @@ ${text}
         })}
       </div>
       {v.paxPricing&&<div style={{marginTop:10}}>
-        <div style={{fontSize:9.5,color:"#6b7a99",marginBottom:6}}>Rates in <b>{v.currency||"INR"}</b> — totals apne-aap Cost/Selling mein bhar jaate hain (currency conversion bhi auto).</div>
+        <div style={{fontSize:9.5,color:"#6b7a99",marginBottom:6}}>Rates in <b>{v.currency||"INR"}</b> — totals fill Cost/Selling automatically (currency is converted too).</div>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:8}}>
           {RATE_DEFS.filter(([k])=>typesOn.includes(k)||Number((v.paxRates||{})[k+"C"])||Number((v.paxRates||{})[k+"S"])).map(([k,label])=>(
             <div key={k} style={{border:"1px solid #e3eaf7",borderRadius:8,padding:"7px 9px",background:"#fff"}}>
@@ -2121,7 +2121,7 @@ ${text}
               </div>
             </div>
           ))}
-          {typesOn.length===0&&<div style={{fontSize:10.5,color:"#94a3b8"}}>Pehle upar travellers tick karo — unke type ke hisaab se rate fields aayenge.</div>}
+          {typesOn.length===0&&<div style={{fontSize:10.5,color:"#94a3b8"}}>Tick the travellers above first. Rate fields appear by traveller type.</div>}
         </div>
       </div>}
     </div>;
@@ -2243,11 +2243,11 @@ BE EFFICIENT — do not over-ask:
 Maths (INR): per-head cost = costINR/paxTotal; per-head selling = sellINR/paxTotal. For N cancelling a component: newSP = sellINR − perHeadSelling×N; newCP = costINR − perHeadCost×N + vendorLoss. Refund for a component = perHeadSelling×N − penalty − myProfit, clamped 0..clientPaid (or use an explicit refund the agent gives). Net profit = penalty + myProfit − vendorLoss.
 
 When you have enough (using defaults above), reply with ONLY this JSON:
-{"ready":true,"summary":"Hinglish one-line with the refund total","scope":"full"|"components","lines":[{"componentKey":"kind:id","travellerIds":["id",...],"vendorLoss":number,"penalty":number,"myProfit":number,"clientRefund":number,"newCP":number,"newSP":number}]}
+{"ready":true,"summary":"one line in English with the refund total","scope":"full"|"components","lines":[{"componentKey":"kind:id","travellerIds":["id",...],"vendorLoss":number,"penalty":number,"myProfit":number,"clientRefund":number,"newCP":number,"newSP":number}]}
 Include EVERY component the travellers are being cancelled from. Use scope "full" only if they are leaving the entire booking.
 
 Only if a number is truly missing, reply with ONLY:
-{"ready":false,"reply":"one short Hinglish question covering ALL missing info at once"}
+{"ready":false,"reply":"one short question in English covering ALL missing info at once"}
 
 Never output anything except one of these two JSON shapes.`;
 
@@ -2266,25 +2266,25 @@ Never output anything except one of these two JSON shapes.`;
       const data=await res.json();
       if(!res.ok||data.error) throw new Error((data.error&&(data.error.message||data.error))||"AI error");
       const raw=((data.content||[]).map(c=>c.text||"").join("")||"").replace(/```json|```/g,"").trim();
-      let j; try{ j=JSON.parse(raw); }catch{ j={ready:false,reply:raw||"Samajh nahi aaya, dobara boliye."}; }
+      let j; try{ j=JSON.parse(raw); }catch{ j={ready:false,reply:raw||"I did not understand that. Please say it again."}; }
       if(j.ready){
         setCxlProposal(j);
-        setCxlChat(h=>[...h,{role:"assistant",content:"✅ "+(j.summary||"Ho gaya")+"\n\nNeeche values dekho — sahi lage toh Apply karo, main system mein daal dunga."}]);
+        setCxlChat(h=>[...h,{role:"assistant",content:"✅ "+(j.summary||"Done")+"\n\nCheck the values below. If they look right, press Apply and I will save them."}]);
       }else{
         setCxlChat(h=>[...h,{role:"assistant",content:j.reply||"..."}]);
       }
     }catch(e){
-      setCxlChat(h=>[...h,{role:"assistant",content:"⚠️ "+((e&&e.message)||"gadbad")+" — dobara try karo."}]);
+      setCxlChat(h=>[...h,{role:"assistant",content:"⚠️ "+((e&&e.message)||"Something went wrong")+". Please try again."}]);
     }
     setCxlBusy(false);
   };
   // Apply the AI's computed proposal: create the cancellation AND write the new
   // CP/SP the AI calculated into each component.
   // ── Accounts AI (Hinglish → ledger rows) ──────────────────────────────
-  const ACCT_SYS = `You are a bookkeeping helper for an Indian travel agency's ledger. The user types a plain Hinglish note about what happened. You convert it into one or more ledger rows.
+  const ACCT_SYS = `You are a bookkeeping helper for an Indian travel agency's ledger. The user types a plain note about what happened, in English or Hinglish. Always write your own text in English. You convert it into one or more ledger rows.
 
 Rules:
-- Output ONLY JSON, no prose: {"rows":[{"date":"YYYY-MM-DD","kind":"expense|salary|gst|income|transfer|receivable|payable|other","party":"who","amount":number,"note":"short","cashFrom":"cash location name if paid from cash","cashTo":"cash location name if added to cash","bankDelta":number,"queryTag":"deal number OR client name to tag this row against"}], "summary":"one-line Hinglish"}
+- Output ONLY JSON, no prose: {"rows":[{"date":"YYYY-MM-DD","kind":"expense|salary|gst|income|transfer|receivable|payable|other","party":"who","amount":number,"note":"short","cashFrom":"cash location name if paid from cash","cashTo":"cash location name if added to cash","bankDelta":number,"queryTag":"deal number OR client name to tag this row against"}], "summary":"one line in English"}
 - kind rules: 'expense' for money spent (office kharcha, food, Bazar MCC); 'salary' for salaries paid; 'gst' for GST payment to government; 'income' for money received that isn't a client deal payment; 'transfer' for moving cash between locations.
 - Dates: 'aaj/today' = today; 'kal' = yesterday; specific date otherwise. Default today.
 - If user says "Sahitya ne kharche" and then "wapas de diye" — that's two rows: an expense, then a transfer.
@@ -2308,7 +2308,7 @@ Cash locations and booked deals list are passed in the user turn.`;
       const data=await res.json();
       if(!res.ok||data.error) throw new Error((data.error&&(data.error.message||data.error))||"AI error");
       const raw=((data.content||[]).map(c=>c.text||"").join("")||"").replace(/```json|```/g,"").trim();
-      let j; try{ j=JSON.parse(raw); }catch{ throw new Error("AI ka jawab samajh nahi aaya"); }
+      let j; try{ j=JSON.parse(raw); }catch{ throw new Error("Could not understand the AI response"); }
       setAcctAiProposal(j);
     }catch(e){ window.veToast&&window.veToast("⚠️ "+((e&&e.message)||"gadbad"),"error"); }
     setAcctAiBusy(false);
@@ -2343,7 +2343,7 @@ Cash locations and booked deals list are passed in the user turn.`;
       return na;
     });
     setAcctAiInput(""); setAcctAiProposal(null);
-    window.veToast&&window.veToast("✅ Ledger update ho gaya","success");
+    window.veToast&&window.veToast("✅ Ledger updated","success");
   };
 
   // ── AI Salary/Close Advisor — checks cash-in-hand vs upcoming vendor payments ─
@@ -2354,13 +2354,13 @@ You are given a JSON context with: cashInHand (total cash across locations), ban
 RULES:
 - Salary ONLY comes from cash-in-hand and bank — NEVER from money that hasn't arrived yet from clients.
 - Before suggesting salary amounts, ALWAYS ask if there are any urgent vendor payments due in the next 3 days. List candidate vendors from payablesByDeal so the user can confirm.
-- When user answers, note which of those are urgent + how they'll be arranged (client payment coming, use cash, delay, etc.) and echo back: "Yaad rakhunga: [list]".
-- If openCommitments is non-empty and any status is 'open', ASK FIRST about those before anything else: "Pichli baar aapne bola tha X — wo sort hua? kese?".
+- When user answers, note which of those are urgent + how they'll be arranged (client payment coming, use cash, delay, etc.) and echo back: "I will remember: [list]".
+- If openCommitments is non-empty and any status is 'open', ASK FIRST about those before anything else: "Last time you mentioned X. Was it sorted out, and how?".
 - Only after urgent-vendor and open-commitments check, propose salary split: Vishal ₹___, Sahitya ₹___, Balance in Company ₹___. Base on cash+bank minus urgent-vendor need. Be conservative.
-- Speak Hinglish, short and clear. Ask ONE thing at a time.
+- Speak English, short and clear, even if the user writes in Hinglish. Ask ONE thing at a time.
 
 Reply ONLY in these two shapes:
-{"type":"ask","reply":"Hinglish question","newCommitments":[{"kind":"urgent-vendor|other","note":"","dealNumber":"","amount":0,"status":"open"}]}
+{"type":"ask","reply":"question in English","newCommitments":[{"kind":"urgent-vendor|other","note":"","dealNumber":"","amount":0,"status":"open"}]}
 {"type":"suggest","summary":"one line","vishalSalary":number,"sahityaSalary":number,"balance":number,"reasoning":"1-2 line why","newCommitments":[...]}
 
 If it's the first turn, ALWAYS start with type "ask" — never suggest salary until you've confirmed there are no urgent vendor payments and no open commitments.`;
@@ -2401,7 +2401,7 @@ If it's the first turn, ALWAYS start with type "ask" — never suggest salary un
       const data=await res.json();
       if(!res.ok||data.error) throw new Error((data.error&&(data.error.message||data.error))||"AI error");
       const raw=((data.content||[]).map(c=>c.text||"").join("")||"").replace(/```json|```/g,"").trim();
-      let j; try{ j=JSON.parse(raw); }catch{ throw new Error("AI ka jawab samajh nahi aaya"); }
+      let j; try{ j=JSON.parse(raw); }catch{ throw new Error("Could not understand the AI response"); }
 
       // Save any new commitments so we can remind next time.
       if(Array.isArray(j.newCommitments)&&j.newCommitments.length){
@@ -2455,7 +2455,7 @@ If it's the first turn, ALWAYS start with type "ask" — never suggest salary un
       return nd;
     });
     setCxlProposal(null); setCxlChat([]);
-    window.veToast&&window.veToast("✅ Ho gaya — Cancellation Log mein aa gaya, cost & selling update","success");
+    window.veToast&&window.veToast("✅ Done. Added to the Cancellation Log, cost and selling updated","success");
     // Scroll to the log below so the agent sees the new entry immediately.
     setTimeout(()=>{ const el=document.getElementById("cxl-log"); if(el) el.scrollIntoView({behavior:"smooth",block:"start"}); },200);
   };
@@ -2661,7 +2661,7 @@ If it's the first turn, ALWAYS start with type "ask" — never suggest salary un
     const sibs = siblingsOf(p, all0);
     const label = (p.destination||"").trim() || "this package";
     const isCurrent = (p._localId&&p._localId===deal._localId)||(p._id&&p._id===deal._id);
-    if(!window.confirm(`Delete "${label}"?\n\nIs destination ke hotels, flights, pricing aur payments permanently delete ho jayenge. Baaki destinations safe rahenge.`)) return;
+    if(!window.confirm(`Delete "${label}"?\n\nThis destination's hotels, flights, pricing and payments will be permanently deleted. Other destinations stay safe.`)) return;
     try { if (p._id) await leadsAPI.remove(p._id); }
     catch(e){ console.warn("Server delete failed:", e?.message); }
     const all = all0.filter(x => !((p._id && x._id===p._id) || (p._localId && x._localId===p._localId)));
@@ -2671,7 +2671,7 @@ If it's the first turn, ALWAYS start with type "ask" — never suggest salary un
       if(rest.length) openDeal(rest[0]);          // jump to a surviving destination
       else setScreen("deals");                     // that was the last one
     }
-    window.veToast && window.veToast(`🗑️ "${label}" delete ho gaya`,"success");
+    window.veToast && window.veToast(`🗑️ "${label}" deleted`,"success");
   };
 
   // ── Freeze / unfreeze a package the client didn't choose ──
@@ -2682,7 +2682,7 @@ If it's the first turn, ALWAYS start with type "ask" — never suggest salary un
     if((p._localId&&p._localId===deal._localId)||(p._id&&p._id===deal._id)){
       setDeal(d=>{ const nd={...d,unfrozen}; saveDeal(nd); return nd; });
     }
-    window.veToast && window.veToast(unfrozen?"🔓 Package unfreeze — ab re-quote kar sakte ho":"🔒 Package wapas freeze ho gaya","success");
+    window.veToast && window.veToast(unfrozen?"🔓 Package unfrozen. You can re-quote now":"🔒 Package frozen again","success");
   };
 
   const newDeal=()=>{ if(window.confirm("Start a new deal? Current draft is auto-saved.")){const d={...initDeal,createdAt:new Date().toISOString(),_localId:uid()};setDeal(d);saveDeal(d);setTab("client");} };
@@ -2707,7 +2707,7 @@ If it's the first turn, ALWAYS start with type "ask" — never suggest salary un
   };
   // Ask backend to email a full server backup to the configured address.
   const emailBackupNow = async () => {
-    if(!window.confirm("Backup email bhejein — voyageedtravel@gmail.com pe?")) return;
+    if(!window.confirm("Send a backup email to voyageedtravel@gmail.com?")) return;
     try {
       const token=localStorage.getItem("token")||"";
       const res=await fetch(`${API_BASE}/api/backup/send-now`,{method:"POST",headers:{"Content-Type":"application/json","Authorization":token?("Bearer "+token):""}});
@@ -2725,8 +2725,8 @@ If it's the first turn, ALWAYS start with type "ask" — never suggest salary un
     setRestoreBusy(true);
     try {
       const text = await file.text();
-      let snapshot; try { snapshot = JSON.parse(text); } catch(e){ throw new Error("File JSON valid nahi hai"); }
-      if(!snapshot.collections) throw new Error("Ye Voyage-Ed backup nahi lagta (collections missing)");
+      let snapshot; try { snapshot = JSON.parse(text); } catch(e){ throw new Error("This file is not valid JSON"); }
+      if(!snapshot.collections) throw new Error("This does not look like a Voyage-Ed backup (collections missing)");
       const token=localStorage.getItem("token")||"";
       const res=await fetch(`${API_BASE}/api/backup/restore`,{method:"POST",headers:{"Content-Type":"application/json","Authorization":token?("Bearer "+token):""},
         body:JSON.stringify({snapshot, dryRun:true, mode:restoreMode})});
@@ -2738,8 +2738,8 @@ If it's the first turn, ALWAYS start with type "ask" — never suggest salary un
   };
   const doRestoreApply = async () => {
     if(!restorePreview) return;
-    const modeWord = restoreMode==="replace" ? "REPLACE (existing data wipe hoga)" : "MERGE (existing update hoga)";
-    if(!window.confirm(`⚠️ RESTORE CONFIRM\n\nMode: ${modeWord}\nBackup: ${restorePreview.file}\n\nRestore chalu karne se pehle current data ka SAFETY BACKUP email hoga.\n\nProceed?`)) return;
+    const modeWord = restoreMode==="replace" ? "REPLACE (existing data will be wiped)" : "MERGE (existing records will be updated)";
+    if(!window.confirm(`⚠️ RESTORE CONFIRM\n\nMode: ${modeWord}\nBackup: ${restorePreview.file}\n\nA SAFETY BACKUP of the current data will be emailed before the restore starts.\n\nProceed?`)) return;
     setRestoreBusy(true);
     try {
       const token=localStorage.getItem("token")||"";
@@ -2748,7 +2748,7 @@ If it's the first turn, ALWAYS start with type "ask" — never suggest salary un
       const j=await res.json();
       if(!res.ok) throw new Error(j.error||("HTTP "+res.status));
       setRestorePreview({...restorePreview, report:j, applied:true});
-      window.veToast && window.veToast("✅ Restore complete — safety backup bhi email ho gaya","success");
+      window.veToast && window.veToast("✅ Restore complete. The safety backup was emailed too","success");
     } catch(e){ window.veToast && window.veToast("Restore failed: "+e.message,"error"); }
     setRestoreBusy(false);
   };
@@ -2759,7 +2759,7 @@ If it's the first turn, ALWAYS start with type "ask" — never suggest salary un
   // Client details carry over; vendors, pricing and payments start blank so
   // each destination is quoted, tracked and booked independently.
   const addDestination=()=>{
-    if(!(deal.clientName||"").trim()){ window.veToast && window.veToast("Pehle client ka naam bharo","warning"); return; }
+    if(!(deal.clientName||"").trim()){ window.veToast && window.veToast("Enter the client name first","warning"); return; }
     const eid = enquiryIdOf(deal) || uid();
     // Make sure the current package is stamped with the shared enquiry id first.
     const cur = {...deal, enquiryId:eid, _localId:deal._localId||uid()};
@@ -2780,7 +2780,7 @@ If it's the first turn, ALWAYS start with type "ask" — never suggest salary un
     all.unshift(fresh);
     saveAllDeals(all); setAllDeals(all);
     setDeal(fresh); saveDeal(fresh); setTab("client");
-    window.veToast && window.veToast("➕ Naya destination add ho gaya — same client, alag package","success");
+    window.veToast && window.veToast("➕ New destination added: same client, separate package","success");
   };
 
   const vendorINR=(v)=>({
@@ -2937,11 +2937,11 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
     const addLedgerRow=()=>setAccounts(a=>({...a,ledger:[...(a.ledger||[]),
       {id:uid(),date:new Date().toISOString().slice(0,10),kind:"expense",party:"",amount:"",note:"",queryTag:"",source:"manual"}]}));
     const updLedgerRow=(id,key,val)=>setAccounts(a=>{
-      const row=(a.ledger||[]).find(r=>r.id===id); if(row&&isRowLocked(row)){ window.veToast&&window.veToast("🔒 Frozen — pehle unlock karo","warning"); return a; }
+      const row=(a.ledger||[]).find(r=>r.id===id); if(row&&isRowLocked(row)){ window.veToast&&window.veToast("🔒 Frozen. Unlock it first","warning"); return a; }
       return {...a,ledger:(a.ledger||[]).map(r=>r.id===id?{...r,[key]:val}:r)};
     });
     const rmLedgerRow=(id)=>setAccounts(a=>{
-      const row=(a.ledger||[]).find(r=>r.id===id); if(row&&isRowLocked(row)){ window.veToast&&window.veToast("🔒 Frozen — pehle unlock karo","warning"); return a; }
+      const row=(a.ledger||[]).find(r=>r.id===id); if(row&&isRowLocked(row)){ window.veToast&&window.veToast("🔒 Frozen. Unlock it first","warning"); return a; }
       return {...a,ledger:(a.ledger||[]).filter(r=>r.id!==id)};
     });
     const addCashLoc=()=>setAccounts(a=>({...a,cashLocations:[...(a.cashLocations||[]),{id:uid(),name:"New location",amount:"",note:""}]}));
@@ -2967,9 +2967,9 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
       setUnlockBusy(true);
       try{
         const email=(currentUser&&currentUser.email)||"";
-        if(!email){ throw new Error("Login info nahi mili"); }
+        if(!email){ throw new Error("Login details not found"); }
         const res=await fetch(`${API_BASE}/api/auth/login`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password:unlockPw})});
-        if(!res.ok){ throw new Error("Password galat"); }
+        if(!res.ok){ throw new Error("Wrong password"); }
         const stamp={unlocked:true, unlockedBy:currentUser.name||email, unlockedRole:currentUser.role||"admin", unlockedAt:new Date().toISOString()};
         setAccounts(a=>({...a, frozenMonths:{...(a.frozenMonths||{}), [unlockAsk.monthKey]:stamp}}));
         setUnlockAsk(null); setUnlockPw("");
@@ -3000,7 +3000,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
             <div style={{fontSize:11,fontWeight:800,color:"#334e82",letterSpacing:1.5,textTransform:"uppercase",marginBottom:12}}>💼 Snapshot</div>
             <div style={{display:"flex",flexDirection:"column",gap:9}}>
               <div style={{display:"flex",justifyContent:"space-between",fontSize:13,paddingBottom:8,borderBottom:"1px dashed #e3eaf7"}}><span>Booked GPM (before GST, after forfeit)</span><b className="mono" style={{color:"#0f2350"}}>{inr(bookedGpm)}</b></div>
-              <div style={{display:"flex",justifyContent:"space-between",fontSize:13,paddingBottom:8,borderBottom:"1px dashed #e3eaf7"}}><span>− Is month ke expenses + salaries</span><b className="mono" style={{color:"#dc2626"}}>− {inr(thisMonthExpense)}</b></div>
+              <div style={{display:"flex",justifyContent:"space-between",fontSize:13,paddingBottom:8,borderBottom:"1px dashed #e3eaf7"}}><span>− Expenses and salaries this month</span><b className="mono" style={{color:"#dc2626"}}>− {inr(thisMonthExpense)}</b></div>
               <div style={{display:"flex",justifyContent:"space-between",fontSize:14,paddingTop:5,fontWeight:800}}><span>Net after expenses (before GST)</span><b className="mono" style={{color:netAfterExpenses>=0?"#15803d":"#dc2626"}}>{inr(netAfterExpenses)}</b></div>
               <div style={{display:"flex",justifyContent:"space-between",fontSize:12,color:"#94a3b8",paddingTop:4}}><span>Forfeit written off (all bookings)</span><b className="mono">{inr(forfeitTotal)}</b></div>
             </div>
@@ -3012,15 +3012,15 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
               <div style={{fontSize:11,fontWeight:800,color:"#5b21b6",letterSpacing:1.5,textTransform:"uppercase"}}>🧠 Salary Advisor</div>
               {advChat.length>0&&<button onClick={()=>{setAdvChat([]); setAdvInput("");}} style={{border:"1px solid #d4c9f5",background:"#fff",color:"#64748b",borderRadius:7,padding:"4px 10px",fontSize:11,fontWeight:700,cursor:"pointer"}}>↺ Reset</button>}
             </div>
-            <div style={{fontSize:11.5,color:"#6b7a99",marginBottom:10,lineHeight:1.6}}>Cash-in-hand aur bank ke basis pe salary suggest karega. Pehle poochhega ki agle 3 din mein koi urgent vendor payment toh nahi — aur aapki commitments yaad rakhta hai.</div>
+            <div style={{fontSize:11.5,color:"#6b7a99",marginBottom:10,lineHeight:1.6}}>Suggests salaries based on cash in hand and the bank balance. It first asks about urgent vendor payments in the next 3 days, and it remembers your commitments.</div>
 
             {/* Open commitments AI is watching */}
             {(accounts.commitments||[]).filter(c=>c.status==="open").length>0&&<div style={{background:"#fef3e2",border:"1px solid #f3d5b8",borderRadius:9,padding:"10px 12px",marginBottom:10}}>
-              <div style={{fontSize:10,fontWeight:800,color:"#8a6d1f",letterSpacing:1,textTransform:"uppercase",marginBottom:6}}>📌 Open Commitments (AI yaad rakhega)</div>
+              <div style={{fontSize:10,fontWeight:800,color:"#8a6d1f",letterSpacing:1,textTransform:"uppercase",marginBottom:6}}>📌 Open Commitments (AI will remember)</div>
               {(accounts.commitments||[]).filter(c=>c.status==="open").map(c=>(
                 <div key={c.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",fontSize:11.5,padding:"5px 0"}}>
                   <span style={{color:"#0f2350"}}>{c.note} {c.dealNumber&&<span style={{background:"#faf1dc",padding:"1px 6px",borderRadius:4,marginLeft:5,fontFamily:"monospace",fontWeight:700}}>{c.dealNumber}</span>} {c.amount>0&&<b className="mono" style={{marginLeft:5,color:"#dc2626"}}>{inr(c.amount)}</b>}</span>
-                  <button onClick={()=>{ const how=prompt("Ye kese sort hua?","")||"—"; advResolveCommitment(c.id,how); }} style={{border:"1px solid #c4b5fd",background:"#fff",color:"#5b21b6",borderRadius:6,padding:"3px 8px",fontSize:10,fontWeight:700,cursor:"pointer"}}>✓ Sort ho gaya</button>
+                  <button onClick={()=>{ const how=prompt("How was this sorted out?","")||"—"; advResolveCommitment(c.id,how); }} style={{border:"1px solid #c4b5fd",background:"#fff",color:"#5b21b6",borderRadius:6,padding:"3px 8px",fontSize:10,fontWeight:700,cursor:"pointer"}}>✓ Sorted</button>
                 </div>
               ))}
             </div>}
@@ -3029,16 +3029,16 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
               {advChat.map((m,i)=>(
                 <div key={i} style={{alignSelf:m.role==="user"?"flex-end":"flex-start",maxWidth:"90%",background:m.role==="user"?"#ede9fe":"#f4f7fc",color:"#0f2350",borderRadius:12,padding:"10px 13px",fontSize:12.5,whiteSpace:"pre-wrap",lineHeight:1.6,border:"1px solid "+(m.role==="user"?"#ddd6fe":"#e3eaf7")}}>{m.content}</div>
               ))}
-              {advBusy&&<div style={{alignSelf:"flex-start",fontSize:11,color:"#8b5cf6",padding:"6px 12px"}}>Soch raha hai…</div>}
+              {advBusy&&<div style={{alignSelf:"flex-start",fontSize:11,color:"#8b5cf6",padding:"6px 12px"}}>Thinking…</div>}
             </div>}
 
             <div style={{display:"flex",gap:8}}>
               <input value={advInput} onChange={e=>setAdvInput(e.target.value)}
                 onKeyDown={e=>{if(e.key==="Enter"&&!advBusy){advSend();}}}
-                placeholder={advChat.length?"Jawab likho…":"Salary calculate karo — start karo"}
+                placeholder={advChat.length?"Type your answer…":"Start the salary calculation"}
                 style={{flex:1,border:"1px solid #d4c9f5",borderRadius:10,padding:"11px 13px",fontSize:12.5,outline:"none"}}/>
               {advChat.length===0
-                ? <button disabled={advBusy} onClick={()=>advSend("Salary decide karni hai is mahine ki. Shuru karo.")} style={{background:advBusy?"#c4b5fd":"linear-gradient(135deg,#6d28d9,#8b5cf6)",color:"#fff",border:"none",borderRadius:10,padding:"0 18px",fontSize:12.5,fontWeight:800,cursor:advBusy?"wait":"pointer",whiteSpace:"nowrap"}}>🧮 Salary Calculate Karo</button>
+                ? <button disabled={advBusy} onClick={()=>advSend("I need to decide the salaries for this month. Please start.")} style={{background:advBusy?"#c4b5fd":"linear-gradient(135deg,#6d28d9,#8b5cf6)",color:"#fff",border:"none",borderRadius:10,padding:"0 18px",fontSize:12.5,fontWeight:800,cursor:advBusy?"wait":"pointer",whiteSpace:"nowrap"}}>🧮 Calculate Salary</button>
                 : <button disabled={advBusy||!advInput.trim()} onClick={()=>advSend()} style={{background:advBusy?"#c4b5fd":"linear-gradient(135deg,#6d28d9,#8b5cf6)",color:"#fff",border:"none",borderRadius:10,padding:"0 18px",fontSize:13,fontWeight:800,cursor:advBusy?"wait":"pointer"}}>Send</button>}
             </div>
           </div>
@@ -3049,7 +3049,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
             <div style={{display:"flex",flexDirection:"column",gap:10}}>
               <div>
                 <div style={{fontSize:10,color:"#6b7a99",letterSpacing:.6,textTransform:"uppercase",fontWeight:800,marginBottom:4}}>Bank balance</div>
-                <input type="number" value={accounts.bankBalance||""} onChange={e=>setAccounts(a=>({...a,bankBalance:e.target.value}))} placeholder="Bank me kitna hai" style={{width:"100%",border:"1px solid #d4e0f5",borderRadius:8,padding:"11px",fontSize:14,fontFamily:"monospace"}}/>
+                <input type="number" value={accounts.bankBalance||""} onChange={e=>setAccounts(a=>({...a,bankBalance:e.target.value}))} placeholder="Bank balance" style={{width:"100%",border:"1px solid #d4e0f5",borderRadius:8,padding:"11px",fontSize:14,fontFamily:"monospace"}}/>
               </div>
               <div style={{marginTop:10}}>
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
@@ -3063,7 +3063,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
                       <input type="number" className="mono" value={c.amount} onChange={e=>updCashLoc(c.id,"amount",e.target.value)} placeholder="₹" style={{border:"1px solid #d4e0f5",borderRadius:7,padding:"9px",fontSize:12.5}}/>
                       <button onClick={()=>rmCashLoc(c.id)} className="btn btn-danger">✕</button>
                     </div>
-                    <input value={c.note||""} onChange={e=>updCashLoc(c.id,"note",e.target.value)} placeholder="Note (breakdown / kis-kis ka)" style={{marginTop:6,width:"100%",border:"1px dashed #e3eaf7",borderRadius:6,padding:"7px 9px",fontSize:11.5,color:"#64748b"}}/>
+                    <input value={c.note||""} onChange={e=>updCashLoc(c.id,"note",e.target.value)} placeholder="Note (breakdown / whose cash)" style={{marginTop:6,width:"100%",border:"1px dashed #e3eaf7",borderRadius:6,padding:"7px 9px",fontSize:11.5,color:"#64748b"}}/>
                   </div>
                 ))}
               </div>
@@ -3077,10 +3077,10 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
           {/* 3) RECEIVABLES */}
           <div style={{background:"#fff",border:"1px solid #d4e0f5",borderRadius:14,padding:"18px 20px"}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
-              <div style={{fontSize:11,fontWeight:800,color:"#334e82",letterSpacing:1.5,textTransform:"uppercase"}}>📥 Clients se lena hai</div>
+              <div style={{fontSize:11,fontWeight:800,color:"#334e82",letterSpacing:1.5,textTransform:"uppercase"}}>📥 To receive from clients</div>
               <b className="mono" style={{fontSize:15,color:"#f59e0b"}}>{inr(totalReceivable)}</b>
             </div>
-            {receivables.length===0?<div style={{fontSize:12,color:"#94a3b8",padding:"8px 0"}}>Sab clear ✓</div>:
+            {receivables.length===0?<div style={{fontSize:12,color:"#94a3b8",padding:"8px 0"}}>All clear ✓</div>:
               receivables.map(({d,amount})=>(
                 <div key={d._localId||d._id} onClick={()=>openDeal(d)} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"9px 0",borderBottom:"1px dashed #e3eaf7",cursor:"pointer",gap:8}}>
                   <div style={{flex:1}}>
@@ -3096,10 +3096,10 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
           {/* 4) PAYABLES */}
           <div style={{background:"#fff",border:"1px solid #d4e0f5",borderRadius:14,padding:"18px 20px"}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
-              <div style={{fontSize:11,fontWeight:800,color:"#334e82",letterSpacing:1.5,textTransform:"uppercase"}}>📤 Vendors ko dena hai</div>
+              <div style={{fontSize:11,fontWeight:800,color:"#334e82",letterSpacing:1.5,textTransform:"uppercase"}}>📤 To pay to vendors</div>
               <b className="mono" style={{fontSize:15,color:"#dc2626"}}>{inr(totalPayable)}</b>
             </div>
-            {payables.length===0?<div style={{fontSize:12,color:"#94a3b8",padding:"8px 0"}}>Sab clear ✓</div>:
+            {payables.length===0?<div style={{fontSize:12,color:"#94a3b8",padding:"8px 0"}}>All clear ✓</div>:
               payables.map((p,i)=>(
                 <div key={i} style={{padding:"9px 0",borderBottom:"1px dashed #e3eaf7"}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,cursor:p.breakdown.length===1?"pointer":"default"}}
@@ -3129,7 +3129,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
               <div style={{fontSize:11,fontWeight:800,color:"#334e82",letterSpacing:1.5,textTransform:"uppercase"}}>🔁 Monthly Recurring</div>
               <button onClick={addRecurring} className="btn btn-sm">+ Add Recurring</button>
             </div>
-            <div style={{fontSize:11,color:"#94a3b8",marginBottom:10}}>Har mahine specified day pe ledger mein auto entry banti hai. Variable salary khaali chhod do — us mahine amount daal dena.</div>
+            <div style={{fontSize:11,color:"#94a3b8",marginBottom:10}}>An entry is added to the ledger automatically on the set day each month. Leave variable salaries blank and enter the amount that month.</div>
             {(accounts.recurring||[]).map(r=>(
               <div key={r.id} style={{border:"1px solid #eef2f8",borderRadius:9,padding:"10px 12px",marginBottom:8}}>
                 <div style={{display:"grid",gridTemplateColumns:"1.5fr 1fr 60px 1fr auto",gap:8,alignItems:"center"}}>
@@ -3157,17 +3157,17 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
           {/* 6) AI LEDGER INPUT */}
           <div style={{background:"linear-gradient(180deg,#faf8ff,#fff)",border:"1px solid #c4b5fd",borderRadius:14,padding:"18px 20px"}}>
             <div style={{fontSize:11,fontWeight:800,color:"#5b21b6",letterSpacing:1.5,textTransform:"uppercase",marginBottom:6}}>🤖 AI Ledger Entry</div>
-            <div style={{fontSize:11.5,color:"#6b7a99",marginBottom:12}}>Seedha likho — <i>"Sahitya ne aaj 200 kharche Bazar MCC, maine wapas de diye"</i>, <i>"Nikhil ne 16000 diye cash mein"</i>, <i>"Bank se 5000 nikale Sahitya ke pass"</i>. AI parse karke ledger mein daal dega, cash locations bhi update ho jayengi.</div>
+            <div style={{fontSize:11.5,color:"#6b7a99",marginBottom:12}}>Just type what happened: <i>"Sahitya spent 200 at Bazar MCC today, I paid him back"</i>, <i>"Nikhil paid 16000 in cash"</i>, <i>"Withdrew 5000 from the bank, with Sahitya"</i>. AI turns it into ledger entries and updates the cash locations.</div>
             <div style={{display:"flex",gap:8,marginBottom:10}}>
               <input value={acctAiInput} onChange={e=>setAcctAiInput(e.target.value)}
                 onKeyDown={e=>{if(e.key==="Enter"&&!acctAiBusy){acctAiSend();}}}
-                placeholder="Seedha bolo…" style={{flex:1,border:"1px solid #d4c9f5",borderRadius:9,padding:"11px 13px",fontSize:12.5,outline:"none"}}/>
+                placeholder="Type what happened…" style={{flex:1,border:"1px solid #d4c9f5",borderRadius:9,padding:"11px 13px",fontSize:12.5,outline:"none"}}/>
               <button disabled={acctAiBusy||!acctAiInput.trim()} onClick={acctAiSend}
                 style={{background:acctAiBusy?"#c4b5fd":"linear-gradient(135deg,#6d28d9,#8b5cf6)",color:"#fff",border:"none",borderRadius:9,padding:"0 18px",fontSize:13,fontWeight:800,cursor:acctAiBusy?"wait":"pointer"}}>{acctAiBusy?"...":"Send"}</button>
             </div>
             {acctAiProposal&&(
               <div style={{border:"1px solid #ddd6fe",borderRadius:10,padding:"12px 14px",background:"#fff"}}>
-                <div style={{fontSize:11,fontWeight:800,color:"#5b21b6",marginBottom:8}}>AI ne ye samjha:</div>
+                <div style={{fontSize:11,fontWeight:800,color:"#5b21b6",marginBottom:8}}>AI understood this:</div>
                 <div style={{fontSize:12,color:"#334e82",marginBottom:10,fontStyle:"italic"}}>{acctAiProposal.summary}</div>
                 {(acctAiProposal.rows||[]).map((r,i)=>(
                   <div key={i} style={{padding:"7px 0",borderBottom:"1px dashed #f1f5f9",fontSize:12}}>
@@ -3178,7 +3178,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
                     <div style={{marginTop:4,display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
                       {r.queryTag
                         ? <span style={{fontSize:10,fontWeight:800,padding:"1px 7px",borderRadius:5,background:"#ede9fe",color:"#5b21b6"}}>🔗 {r.queryTag}{dealNumToName[r.queryTag]?" · "+dealNumToName[r.queryTag]:""}</span>
-                        : <span style={{fontSize:10,fontWeight:700,color:"#b45309"}}>⚠️ Kisi query se tag nahi hua — apply ke baad ledger mein manually tag kar sakte ho</span>}
+                        : <span style={{fontSize:10,fontWeight:700,color:"#b45309"}}>⚠️ Not linked to a query. You can link it in the ledger after applying</span>}
                     </div>
                   </div>
                 ))}
@@ -3204,7 +3204,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
             // Landing: month picker buttons.
             if(!acctOpenMonth){
               return <div style={{background:"#fff",border:"1px solid #d4e0f5",borderRadius:14,padding:"20px 22px"}}>
-                <div style={{fontSize:11,fontWeight:800,color:"#334e82",letterSpacing:1.5,textTransform:"uppercase",marginBottom:14}}>📖 Ledger — Month Choose Karo</div>
+                <div style={{fontSize:11,fontWeight:800,color:"#334e82",letterSpacing:1.5,textTransform:"uppercase",marginBottom:14}}>📖 Ledger: choose a month</div>
                 <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:10}}>
                   {availableMonths.map(mk=>{
                     const rowsHere=ledger.filter(r=>monthKeyOf(r.date)===mk);
@@ -3308,7 +3308,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
                     : <button onClick={()=>rmLedgerRow(r.id)} style={{border:"none",background:"transparent",color:"#cbd5e1",cursor:"pointer",fontSize:14}}>✕</button>}
                 </div>
                 <div style={{display:"grid",gridTemplateColumns:"1.4fr 1fr",gap:6,marginBottom:5}}>
-                  <input disabled={locked} value={r.party} onChange={e=>updLedgerRow(r.id,"party",e.target.value)} placeholder="Kise / Kaha" style={{border:"1px solid #d4e0f5",borderRadius:5,padding:"6px 8px",fontSize:11,background:locked?"#f8fafd":"#fff"}}/>
+                  <input disabled={locked} value={r.party} onChange={e=>updLedgerRow(r.id,"party",e.target.value)} placeholder="Who / Where" style={{border:"1px solid #d4e0f5",borderRadius:5,padding:"6px 8px",fontSize:11,background:locked?"#f8fafd":"#fff"}}/>
                   <input type="number" disabled={locked} className="mono" value={r.amount} onChange={e=>updLedgerRow(r.id,"amount",e.target.value)} placeholder="₹" style={{border:"1px solid #d4e0f5",borderRadius:5,padding:"6px 8px",fontSize:11,textAlign:"right",background:locked?"#f8fafd":"#fff"}}/>
                 </div>
                 <select disabled={locked} value={r.queryTag||""} onChange={e=>updLedgerRow(r.id,"queryTag",e.target.value)} style={{width:"100%",border:"1px dashed "+(r.queryTag?"#c4b5fd":"#d4e0f5"),borderRadius:5,padding:"5px 7px",fontSize:10.5,background:locked?"#f8fafd":r.queryTag?"#f5f3ff":"#fff",color:r.queryTag?"#5b21b6":"#94a3b8"}}>
@@ -3333,7 +3333,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
                   <button onClick={()=>setAcctOpenMonth(null)} style={{border:"1px solid #d4e0f5",background:"#f8fafd",borderRadius:7,padding:"5px 11px",fontSize:11.5,fontWeight:700,color:"#64748b",cursor:"pointer"}}>← Months</button>
                   <div style={{fontSize:15,fontWeight:800,color:"#0f2350"}}>📖 {monthLong(mk)}</div>
                   {anyLocked&&<span style={{fontSize:9,fontWeight:800,padding:"2px 7px",borderRadius:5,background:"#faf1dc",color:"#8a6d1f"}}>🔒 Frozen</span>}
-                  {injectSys&&<span title="Client aur vendor dues live CRM se dikhte hain — 'AUTO' chip" style={{fontSize:9,fontWeight:800,padding:"2px 7px",borderRadius:5,background:"#eef3fc",color:"#4169E1"}}>Live sync</span>}
+                  {injectSys&&<span title="Client and vendor dues come live from the CRM ('AUTO' chip)" style={{fontSize:9,fontWeight:800,padding:"2px 7px",borderRadius:5,background:"#eef3fc",color:"#4169E1"}}>Live sync</span>}
                 </div>
                 <div style={{display:"flex",gap:8}}>
                   <button onClick={addLedgerRow} className="btn btn-sm">+ Add Row</button>
@@ -3342,12 +3342,12 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
               </div>
               <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
                 <div style={{borderRight:"2px solid #eef2f8",paddingRight:12}}>
-                  <div style={{fontSize:10,fontWeight:800,color:"#dc2626",letterSpacing:1.2,textTransform:"uppercase",marginBottom:8,textAlign:"center",background:"#fef2f2",padding:"5px",borderRadius:6}}>← We Owe (Vendors ko + kharche)</div>
+                  <div style={{fontSize:10,fontWeight:800,color:"#dc2626",letterSpacing:1.2,textTransform:"uppercase",marginBottom:8,textAlign:"center",background:"#fef2f2",padding:"5px",borderRadius:6}}>← We Owe (Vendors + expenses)</div>
                   {owe.length===0?<div style={{fontSize:11,color:"#cbd5e1",textAlign:"center",padding:"10px 0"}}>—</div>:owe.map(rowEditor)}
                   <div style={{marginTop:8,paddingTop:8,borderTop:"1px solid #fde5e5",display:"flex",justifyContent:"space-between",fontSize:12,fontWeight:800,color:"#dc2626"}}><span>Total</span><b className="mono">{inr(oweTot)}</b></div>
                 </div>
                 <div style={{paddingLeft:2}}>
-                  <div style={{fontSize:10,fontWeight:800,color:"#15803d",letterSpacing:1.2,textTransform:"uppercase",marginBottom:8,textAlign:"center",background:"#f0faf4",padding:"5px",borderRadius:6}}>We Will Get (Clients se) →</div>
+                  <div style={{fontSize:10,fontWeight:800,color:"#15803d",letterSpacing:1.2,textTransform:"uppercase",marginBottom:8,textAlign:"center",background:"#f0faf4",padding:"5px",borderRadius:6}}>We Will Get (Clients) →</div>
                   {receive.length===0?<div style={{fontSize:11,color:"#cbd5e1",textAlign:"center",padding:"10px 0"}}>—</div>:receive.map(rowEditor)}
                   <div style={{marginTop:8,paddingTop:8,borderTop:"1px solid #d9f5e3",display:"flex",justifyContent:"space-between",fontSize:12,fontWeight:800,color:"#15803d"}}><span>Total</span><b className="mono">{inr(receiveTot)}</b></div>
                 </div>
@@ -3384,7 +3384,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
               <div style={{fontSize:17,fontWeight:800,marginTop:2}}>🔒 Unlock {unlockAsk.monthKey}</div>
             </div>
             <div style={{padding:"18px 20px"}}>
-              <div style={{fontSize:12,color:"#6b7a99",marginBottom:12,lineHeight:1.5}}>Pichle mahine ki entries edit karne ke liye password dobara daalein. Aapka login: <b style={{color:"#0f2350"}}>{currentUser.name||currentUser.email}</b> ({currentUser.role})</div>
+              <div style={{fontSize:12,color:"#6b7a99",marginBottom:12,lineHeight:1.5}}>Enter your password again to edit last month's entries. Your login: <b style={{color:"#0f2350"}}>{currentUser.name||currentUser.email}</b> ({currentUser.role})</div>
               <input type="password" autoFocus value={unlockPw} onChange={e=>setUnlockPw(e.target.value)}
                 onKeyDown={e=>{if(e.key==="Enter"&&!unlockBusy&&unlockPw)doUnlock();}}
                 placeholder="Password" style={{width:"100%",border:"1px solid #d4e0f5",borderRadius:8,padding:"11px 13px",fontSize:13,outline:"none",marginBottom:14}}/>
@@ -3485,7 +3485,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
           <div style={card}>
             <div style={{fontSize:16,fontWeight:800,color:"#4169E1",marginBottom:4}}>🔁 Repeat Customers</div>
             <div style={{fontSize:12,color:"#6b7a99",marginBottom:14}}>Clients who <b>booked</b> more than once — your most loyal, easiest to upsell. Value = booked revenue only.</div>
-            {repeats.length===0 ? <div style={{color:"#6b7a99",fontSize:13}}>No repeat customers yet — koi client abhi tak do baar book nahi hua.</div> :
+            {repeats.length===0 ? <div style={{color:"#6b7a99",fontSize:13}}>No repeat customers yet. No client has booked twice so far.</div> :
             <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse"}}>
               <thead><tr><th style={th}>CLIENT</th><th style={th}>PHONE</th><th style={th}>BOOKED TRIPS</th><th style={th}>ENQUIRIES</th><th style={th}>BOOKED VALUE</th></tr></thead>
               <tbody>{repeats.map((c,i)=>(
@@ -3499,7 +3499,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
           {/* VENDOR PERFORMANCE */}
           <div style={card}>
             <div style={{fontSize:16,fontWeight:800,color:"#4169E1",marginBottom:4}}>🤝 Vendor Performance</div>
-            <div style={{fontSize:12,color:"#6b7a99",marginBottom:14}}>Booked deals only. <b>Business given</b> = kitna kaam diya · <b>Still to pay</b> = bakaya · Margin sirf wahan dikhta hai jahan us vendor ka selling price bhara hai.</div>
+            <div style={{fontSize:12,color:"#6b7a99",marginBottom:14}}>Booked deals only. <b>Business given</b> = total business · <b>Still to pay</b> = amount due · Margin shows only where that vendor's selling price is filled in.</div>
             {vendors.length===0 ? <div style={{color:"#6b7a99",fontSize:13}}>No vendor data yet.</div> :
             <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse"}}>
               <thead><tr><th style={th}>VENDOR</th><th style={th}>TIMES USED</th><th style={th}>BUSINESS GIVEN</th><th style={th}>STILL TO PAY</th><th style={th}>MARGIN</th></tr></thead>
@@ -3508,7 +3508,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
                   <td style={td}>{inr(v.cost)}</td>
                   <td style={{...td,fontWeight:700,color:v.due>0?"#b91c1c":"#15803d"}}>{v.due>0?inr(v.due):"Settled"}</td>
                   <td style={{...td,fontWeight:700,color:v.margin===null?"#9aa7c4":v.margin>=0?"#15803d":"#b91c1c"}}>
-                    {v.margin===null?<span title="Is vendor ka per-line selling price nahi bhara — deal package/tier level pe priced hai">—</span>:inr(v.margin)}</td></tr>
+                    {v.margin===null?<span title="No per-line selling price for this vendor. The deal is priced at package/tier level">—</span>:inr(v.margin)}</td></tr>
               ))}</tbody>
             </table></div>}
           </div>
@@ -3778,7 +3778,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
         <div style="font-size:25px;font-weight:800;color:#0d1b3e;margin-top:3px">E-Ticket Itinerary</div>
         <div style="font-size:12px;color:#5a6b8c;margin-top:3px">Booking Ref <b style="color:#0d1b3e">${esc(ref)}</b> · ${esc(deal.clientName||"")}</div>
       </div>
-      ${cards||`<div style="text-align:center;color:#8b98b4;font-size:13px;padding:40px 0">Koi ticket nahi. Flights tab se "AI Read Ticket" use karo.</div>`}
+      ${cards||`<div style="text-align:center;color:#8b98b4;font-size:13px;padding:40px 0">No tickets. Use "AI Read Ticket" in the Flights tab.</div>`}
       <div style="background:#fff;border:1px solid #e3eaf7;border-radius:12px;padding:14px 18px;margin-top:6px">
         <div style="font-size:9.5px;letter-spacing:2px;color:#c9961a;font-weight:800;margin-bottom:7px">IMPORTANT</div>
         <div style="font-size:11px;color:#5a6b8c;line-height:1.8">
@@ -3887,7 +3887,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
       </div>
       ${hotelCards||""}
       ${landCards||""}
-      ${(!hotelCards&&!landCards)?`<div style="text-align:center;color:#8b98b4;font-size:13px;padding:40px 0">Is deal mein koi hotel ya land service nahi mili.</div>`:""}
+      ${(!hotelCards&&!landCards)?`<div style="text-align:center;color:#8b98b4;font-size:13px;padding:40px 0">No hotel or land service found in this deal.</div>`:""}
       <div style="text-align:center;margin-top:26px;padding-top:16px;border-top:1px solid #dde4f0">
         <div style="font-size:11.5px;color:#5a6b8c;line-height:1.7">Voyage-Ed Travels · Suite 315, Regus, GMADA Aerocity, Mohali, Punjab 140306<br>
         enquiry@voyage-ed.com &nbsp;|&nbsp; www.voyage-ed.com &nbsp;|&nbsp; +91 70096 59048</div>
@@ -4044,14 +4044,14 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
         </label>
         <button id="veAccBtn" style="margin-top:12px;background:linear-gradient(135deg,#0d1b3e,#1a3060);color:#fff;border:none;border-radius:10px;padding:12px 26px;font-size:13px;font-weight:800;cursor:pointer">✅ Accept & Submit</button>
         <div id="veAccMsg" style="font-size:12px;margin-top:10px;font-weight:700"></div>
-        <div style="font-size:10.5px;color:#7d8bab;margin-top:8px">Ya ek tap me: <a href="${acceptWA}" style="color:#15803d;font-weight:800">WhatsApp par accept karein →</a></div>
+        <div style="font-size:10.5px;color:#7d8bab;margin-top:8px">Or in one tap: <a href="${acceptWA}" style="color:#15803d;font-weight:800">Accept on WhatsApp →</a></div>
       </div>
       <div class="ve-printsign" style="display:none">
         <a href="${acceptWA}" style="display:block;text-decoration:none;background:linear-gradient(135deg,#15803d,#22a04e);border-radius:14px;padding:16px 20px;text-align:center;margin:4px 0 12px">
           <span style="color:#fff;font-size:16px;font-weight:800;letter-spacing:.5px">✅ &nbsp;TAP HERE TO ACCEPT THIS PROPOSAL</span><br>
-          <span style="color:#d7f5e0;font-size:10.5px">Ek tap me WhatsApp khulega — ready-typed acceptance message ke saath — bas Send dabayein.<br>By sending, you accept the Booking Policy, Cancellation Policy & Terms (Clauses 1–16) · Ref: ${esc(ref)}</span>
+          <span style="color:#d7f5e0;font-size:10.5px">WhatsApp opens in one tap with the acceptance message already typed. Just press Send.<br>By sending, you accept the Booking Policy, Cancellation Policy & Terms (Clauses 1–16) · Ref: ${esc(ref)}</span>
         </a>
-        <div style="font-size:10px;color:#7d8bab;text-align:center;margin-bottom:10px">Ya WhatsApp par likh bhejein: <b style="color:#33415e">"I ACCEPT ${esc(ref)}"</b> → <b style="color:#33415e">+91 70096 59048</b> · Ya QR scan karein (footer)</div>
+        <div style="font-size:10px;color:#7d8bab;text-align:center;margin-bottom:10px">Or send this on WhatsApp: <b style="color:#33415e">"I ACCEPT ${esc(ref)}"</b> → <b style="color:#33415e">+91 70096 59048</b> · Or scan the QR code (footer)</div>
         <div style="font-size:11px;color:#33415e;line-height:2.2;border-top:1px dashed #e3d9be;padding-top:8px">
           For physical signing: &nbsp; Client Signature: ______________________________ &nbsp;&nbsp; Name: ${esc(deal.clientName)||"____________________"} &nbsp;&nbsp; Date: ________________
         </div>
@@ -4305,7 +4305,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
       }).join("");
       return `
       <h2 style="font-size:22px;color:#0d1b3e;margin:22px 0 6px">🏨 Choose Your Stay</h2>
-      <div style="font-size:12px;color:#5a6b8c;margin-bottom:14px">Same itinerary, same inclusions — sirf hotel category aur price alag hai. Jo pasand aaye wo choose kijiye.</div>
+      <div style="font-size:12px;color:#5a6b8c;margin-bottom:14px">Same itinerary, same inclusions. Only the hotel category and price differ. Choose the one you like.</div>
       <div style="display:flex;gap:12px;align-items:stretch;flex-wrap:wrap;margin-bottom:6px">${cols}</div>
       <div style="font-size:10.5px;color:#8894b0;margin-bottom:16px">* All options include the same flights, transfers and sightseeing. GST extra as applicable.</div>`;
     })() : "";
@@ -4429,27 +4429,27 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
     const w=[];
     const P=x=>{if(!x)return null;const t=Date.parse(x);return isNaN(t)?null:t;};
     const today0=new Date(); today0.setHours(0,0,0,0);
-    if(!(deal.clientName||"").trim()) w.push("Client name missing — legal acceptance mein naam blank aayega");
-    if(!(deal.contactNo||"").trim()) w.push("Client phone missing — WhatsApp send kaam nahi karega");
+    if(!(deal.clientName||"").trim()) w.push("Client name missing — the name will be blank in the legal acceptance");
+    if(!(deal.contactNo||"").trim()) w.push("Client phone missing — sending on WhatsApp will not work");
     (deal.flightVendors||[]).forEach(f=>{
       const secs=(f.sectors||[]).concat(f.returnSectors||[]).filter(x=>x.from||x.to);
       let prev=null, prevLbl="";
       secs.forEach(x=>{
         const t=P(x.date); const lbl=(x.from||"?")+" → "+(x.to||"?");
         if(t!==null){
-          if(t<today0.getTime()) w.push("Flight "+lbl+" ki date ("+x.date+") past mein hai");
-          if(prev!==null && t<prev) w.push("Flight dates ulti hain: "+lbl+" ("+x.date+") pichhle sector "+prevLbl+" se PEHLE hai");
+          if(t<today0.getTime()) w.push("Flight "+lbl+" date ("+x.date+") is in the past");
+          if(prev!==null && t<prev) w.push("Flight dates are out of order: "+lbl+" ("+x.date+") is BEFORE the previous sector "+prevLbl);
           prev=t; prevLbl=lbl+" ("+x.date+")";
         }
       });
     });
     (deal.hotelVendors||[]).forEach(h=>{
       const ci=P(h.checkIn), co=P(h.checkOut); const nm=h.hotelName||h.city||"Hotel";
-      if(ci!==null&&co!==null&&co<=ci) w.push(nm+": check-out ("+h.checkOut+") check-in ("+h.checkIn+") ke baad nahi hai");
-      if(ci!==null&&ci<today0.getTime()) w.push(nm+": check-in ("+h.checkIn+") past mein hai");
+      if(ci!==null&&co!==null&&co<=ci) w.push(nm+": check-out ("+h.checkOut+") is not after check-in ("+h.checkIn+")");
+      if(ci!==null&&ci<today0.getTime()) w.push(nm+": check-in ("+h.checkIn+") is in the past");
     });
     const sell=propSell();
-    if(propShowPrice&&!(sell>0)) w.push("Selling price 0/blank hai — price section khali dikhega");
+    if(propShowPrice&&!(sell>0)) w.push("Selling price is 0 or blank, so the price section will be empty");
     return w;
   }
   // ── Quote validity engine ──
@@ -4458,7 +4458,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
   const quoteDaysLeft=Math.ceil((Date.parse(quoteVT)-_qToday().getTime())/864e5);
   const quoteVTDisplay=new Date(quoteVT).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});
   const persistQuoteVT=(vt)=>{ if(deal.quoteValidTill!==vt) setDeal(d=>({...d,quoteValidTill:vt})); };
-  const extendQuoteVT=()=>{ const d=new Date(Date.now()+7*864e5).toISOString().slice(0,10); setDeal(x=>({...x,quoteValidTill:d})); window.veToast&&window.veToast("Quote validity extend — ab "+new Date(d).toLocaleDateString("en-IN",{day:"numeric",month:"short"})+" tak","success"); };
+  const extendQuoteVT=()=>{ const d=new Date(Date.now()+7*864e5).toISOString().slice(0,10); setDeal(x=>({...x,quoteValidTill:d})); window.veToast&&window.veToast("Quote now valid until "+new Date(d).toLocaleDateString("en-IN",{day:"numeric",month:"short"}),"success"); };
   const visaIncludedInDeal=()=> (deal.visaVendors||[]).some(v=> (Number(v.sellingPrice)||0)>0 || (Number(v.costPrice)||0)>0 );
   function autoIncText(){
     const L=[];
@@ -4489,31 +4489,31 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
       const secs=(f.sectors||[]).filter(x=>x.from||x.to);
       for(let i=1;i<secs.length;i++){
         const a=D(secs[i-1].date), b=D(secs[i].date);
-        if(a&&b&&b<a) issues.push("✈️ Flight "+(fi+1)+": sector "+(i+1)+" ("+secs[i].from+"→"+secs[i].to+", "+secs[i].date+") ki date pichhle sector se PEHLE hai — dates check karo");
+        if(a&&b&&b<a) issues.push("✈️ Flight "+(fi+1)+": sector "+(i+1)+" ("+secs[i].from+"→"+secs[i].to+", "+secs[i].date+") is dated BEFORE the previous sector. Check the dates");
       }
       (f.returnSectors||[]).filter(x=>x.from||x.to).forEach((r,ri)=>{
         const a=secs.length?D(secs[secs.length-1].date):null, b=D(r.date);
-        if(a&&b&&b<a) issues.push("✈️ Flight "+(fi+1)+": return sector ("+r.date+") onward se pehle hai");
+        if(a&&b&&b<a) issues.push("✈️ Flight "+(fi+1)+": return sector ("+r.date+") is before the onward flight");
       });
     });
     (deal.hotelVendors||[]).forEach((h,hi)=>{
       const a=D(h.checkIn), b=D(h.checkOut);
-      if(a&&b&&b<=a) issues.push("🏨 Hotel "+(hi+1)+" ("+(h.hotelName||h.city||"?")+"): check-out check-in se pehle/same hai");
+      if(a&&b&&b<=a) issues.push("🏨 Hotel "+(hi+1)+" ("+(h.hotelName||h.city||"?")+"): check-out is before or the same as check-in");
     });
     const _T0=(function(){const d=new Date();d.setHours(0,0,0,0);return d.getTime();})();
-    (deal.flightVendors||[]).forEach((f)=>{ (f.sectors||[]).concat(f.returnSectors||[]).forEach(x=>{ const t=D(x.date); if((x.from||x.to)&&t!==null&&t<_T0&&!issues.some(m=>m.indexOf("past date")>=0)) issues.push("✈️ Kisi flight ki date past date mein hai ("+x.date+") — check karo"); }); });
-    (deal.hotelVendors||[]).forEach((h)=>{ const a=D(h.checkIn); if(a!==null&&a<_T0&&!issues.some(m=>m.indexOf("check-in past")>=0)) issues.push("🏨 "+(h.hotelName||h.city||"Hotel")+": check-in past date mein hai"); });
+    (deal.flightVendors||[]).forEach((f)=>{ (f.sectors||[]).concat(f.returnSectors||[]).forEach(x=>{ const t=D(x.date); if((x.from||x.to)&&t!==null&&t<_T0&&!issues.some(m=>m.indexOf("past date")>=0)) issues.push("✈️ A flight has a past date ("+x.date+"). Please check"); }); });
+    (deal.hotelVendors||[]).forEach((h)=>{ const a=D(h.checkIn); if(a!==null&&a<_T0&&!issues.some(m=>m.indexOf("check-in past")>=0)) issues.push("🏨 "+(h.hotelName||h.city||"Hotel")+": check-in past date"); });
     const _recv=(deal.clientPayments||[]).reduce((a,x)=>a+(Number(x.amount)||0),0);
-    if(propSell()>0&&_recv>propSell()) issues.push("💰 Received (₹"+_recv.toLocaleString("en-IN")+") total price se ZYADA hai — payment entries check karo");
-    if(propShowPrice&&propSell()<=0) issues.push("💰 Selling price 0 hai lekin 'Show price' ON hai");
-    if(!(deal.clientName||"").trim()) issues.push("👤 Client name khali hai — acceptance section mein naam nahi aayega");
+    if(propSell()>0&&_recv>propSell()) issues.push("💰 Received (₹"+_recv.toLocaleString("en-IN")+") is MORE than the total price. Check the payment entries");
+    if(propShowPrice&&propSell()<=0) issues.push("💰 Selling price is 0 but 'Show price' is ON");
+    if(!(deal.clientName||"").trim()) issues.push("👤 Client name is empty, so it will be missing in the acceptance section");
     return issues;
   }
   function openProposal(){
     persistQuoteVT(quoteVT);
     try{ saveToAllDeals(true); }catch(e){}
     const issues=validateDealForProposal();
-    if(issues.length && !window.confirm("⚠️ PROPOSAL WARNINGS:\n\n"+issues.join("\n")+"\n\nPhir bhi generate karein?")) return;
+    if(issues.length && !window.confirm("⚠️ PROPOSAL WARNINGS:\n\n"+issues.join("\n")+"\n\nGenerate anyway?")) return;
     const w=window.open("","_blank");
     if(!w){window.veToast("Popup blocked — allow popups","error");return;}
     w.document.write(buildProposalHTML());
@@ -4534,7 +4534,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
     const pkgs = sibsAll
       .filter(p=>!isFrozenPkg(p,sibsAll))
       .filter(p=>(p.destination||"").trim() || (p.hotelVendors||[]).length || (p.flightVendors||[]).length);
-    if(pkgs.length<2){ window.veToast && window.veToast("Is enquiry mein sirf ek active destination hai — normal proposal use karo","warning"); return; }
+    if(pkgs.length<2){ window.veToast && window.veToast("This enquiry has only one active destination. Use the normal proposal","warning"); return; }
     // Save current tab index so we can restore it — building each proposal
     // needs the deal state to swap in temporarily.
     const originalDeal = deal;
@@ -4556,7 +4556,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
       }
       // Restore original deal state.
       setDeal(originalDeal);
-      if(!bodies.length) throw new Error("Koi bhi package build nahi hua");
+      if(!bodies.length) throw new Error("No package could be built");
       const first=bodies[0].html;
       const head=(first.match(/<head[^>]*>[\s\S]*?<\/head>/i)||[""])[0];
       // Combined intro cover — sits on top of the stacked destination proposals.
@@ -4607,7 +4607,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
     persistQuoteVT(quoteVT);
     try{ saveToAllDeals(true); }catch(e){}
     const issues=validateDealForProposal();
-    if(issues.length && !window.confirm("⚠️ PROPOSAL WARNINGS:\n\n"+issues.join("\n")+"\n\nPhir bhi generate karein?")) return;
+    if(issues.length && !window.confirm("⚠️ PROPOSAL WARNINGS:\n\n"+issues.join("\n")+"\n\nGenerate anyway?")) return;
     const html=buildProposalHTML();
     const ref=(deal.reference||deal.clientName||"proposal").toString().replace(/[^a-zA-Z0-9-]+/g,"-");
     const blob=new Blob([html],{type:"text/html;charset=utf-8"});
@@ -4616,7 +4616,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
     a.download="Voyage-Ed-Proposal-"+ref+".html";
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(()=>URL.revokeObjectURL(a.href),4000);
-    window.veToast && window.veToast("Interactive proposal downloaded — WhatsApp pe document ki tarah bhejo. Client browser me kholega toh Accept button kaam karega ✅","success");
+    window.veToast && window.veToast("Interactive proposal downloaded. Send it as a document on WhatsApp. The Accept button works when the client opens it in a browser ✅","success");
   }
   function _cmpCalc(d0){
     const d=normalizeDeal(d0);
@@ -4634,7 +4634,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
   }
   function openComparison(){
     const other=(allDeals||[]).find(x=>x._localId===propCompareId);
-    if(!other){window.veToast("Compare karne ke liye doosri deal chuno","warning");return;}
+    if(!other){window.veToast("Choose another deal to compare","warning");return;}
     const A=_cmpCalc(deal), B=_cmpCalc(other);
     const w=window.open("","_blank"); if(!w){window.veToast("Popup blocked","error");return;}
     const col=(X,tag,color)=>{
@@ -4711,9 +4711,9 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
   if(screen==="dashboard"){
     // Date-range filter — user picks WHICH date to filter on
     const DATE_MODES={
-      query:{label:"Query Date",hint:"jis din enquiry bani",get:queryDateOf},
-      travel:{label:"Travel Date",hint:"pehli flight / pehla hotel check-in",get:travelDateOf},
-      booking:{label:"Booking Date",hint:"client ki pehli payment",get:bookingDateOf},
+      query:{label:"Query Date",hint:"day the enquiry was created",get:queryDateOf},
+      travel:{label:"Travel Date",hint:"first flight / first hotel check-in",get:travelDateOf},
+      booking:{label:"Booking Date",hint:"first payment from the client",get:bookingDateOf},
     };
     const dm=DATE_MODES[dateMode]||DATE_MODES.query;
     const inRange=(d)=>{
@@ -4836,11 +4836,11 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                       <button onClick={()=>setDuesOpen(false)} style={{background:"transparent",border:"none",fontSize:18,cursor:"pointer",color:"#7d8bab"}}>✕</button>
                     </div>
                     <div style={{display:"flex",gap:10,marginBottom:14}}>
-                      <div style={{flex:1,background:"#fdf1f1",border:"1px solid #f3c6c6",borderRadius:10,padding:"10px 14px"}}><div style={{fontSize:10,color:"#b91c1c",fontWeight:800,letterSpacing:1}}>VENDORS KO DENA</div><div className="mono" style={{fontSize:18,fontWeight:800,color:"#b91c1c"}}>{fmtINR(payable)}</div></div>
-                      <div style={{flex:1,background:"#f0faf4",border:"1px solid #cfe9d6",borderRadius:10,padding:"10px 14px"}}><div style={{fontSize:10,color:"#15803d",fontWeight:800,letterSpacing:1}}>CLIENTS SE AANA</div><div className="mono" style={{fontSize:18,fontWeight:800,color:"#15803d"}}>{fmtINR(receivable)}</div></div>
+                      <div style={{flex:1,background:"#fdf1f1",border:"1px solid #f3c6c6",borderRadius:10,padding:"10px 14px"}}><div style={{fontSize:10,color:"#b91c1c",fontWeight:800,letterSpacing:1}}>TO PAY VENDORS</div><div className="mono" style={{fontSize:18,fontWeight:800,color:"#b91c1c"}}>{fmtINR(payable)}</div></div>
+                      <div style={{flex:1,background:"#f0faf4",border:"1px solid #cfe9d6",borderRadius:10,padding:"10px 14px"}}><div style={{fontSize:10,color:"#15803d",fontWeight:800,letterSpacing:1}}>TO RECEIVE FROM CLIENTS</div><div className="mono" style={{fontSize:18,fontWeight:800,color:"#15803d"}}>{fmtINR(receivable)}</div></div>
                       <div style={{flex:1,background:receivable-payable>=0?"#f0faf4":"#fff7ed",border:"1px solid #e3eaf7",borderRadius:10,padding:"10px 14px"}}><div style={{fontSize:10,color:"#5a6b8c",fontWeight:800,letterSpacing:1}}>NET POSITION</div><div className="mono" style={{fontSize:18,fontWeight:800,color:receivable-payable>=0?"#15803d":"#c2660a"}}>{fmtINR(receivable-payable)}</div></div>
                     </div>
-                    {rows.length===0&&<div style={{textAlign:"center",padding:24,color:"#7d8bab",fontSize:13}}>🎉 Koi vendor due pending nahi!</div>}
+                    {rows.length===0&&<div style={{textAlign:"center",padding:24,color:"#7d8bab",fontSize:13}}>🎉 No vendor dues pending!</div>}
                     {rows.map((r,i)=>{
                       const days=r.travel===null?null:Math.ceil((r.travel-now)/864e5);
                       const urgent=days!==null&&days<=7&&days>=-1;
@@ -4851,12 +4851,12 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                             <div style={{fontSize:12.5,fontWeight:800,color:"#0f2350",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{r.vn}</div>
                             <div style={{fontSize:10.5,color:"#7d8bab",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{r.client}{r.dest?" · "+r.dest:""}</div>
                           </div>
-                          {days!==null&&<span style={{fontSize:10,fontWeight:800,color:urgent?"#b91c1c":"#5a6b8c",whiteSpace:"nowrap"}}>{days<0?"travel ho chuki":days===0?"AAJ travel!":"travel in "+days+"d"}</span>}
+                          {days!==null&&<span style={{fontSize:10,fontWeight:800,color:urgent?"#b91c1c":"#5a6b8c",whiteSpace:"nowrap"}}>{days<0?"already travelled":days===0?"Travels TODAY!":"travel in "+days+"d"}</span>}
                           <span className="mono" style={{fontSize:13.5,fontWeight:800,color:"#b91c1c",whiteSpace:"nowrap"}}>{fmtINR(r.due)}</span>
                         </div>
                       );
                     })}
-                    <div style={{fontSize:10,color:"#9aa7c4",marginTop:10}}>Due = vendor cost − vendor ko ab tak paid · Urgent (red) = travel 7 din ke andar · Saved deals se live calculate hota hai</div>
+                    <div style={{fontSize:10,color:"#9aa7c4",marginTop:10}}>Due = vendor cost − paid to vendor so far · Urgent (red) = travel within 7 days · Calculated live from saved deals</div>
                   </div>
                 </div>
               );
@@ -4872,18 +4872,18 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                 </div>
                 <div style={{padding:"18px 22px",maxHeight:"60vh",overflowY:"auto"}}>
                   {!restorePreview.applied&&<div style={{background:"#fef2f2",border:"1px solid #fecaca",borderRadius:10,padding:"12px 14px",marginBottom:14,fontSize:12,lineHeight:1.6,color:"#7f1d1d"}}>
-                    <b>⚠️ Ye action database change karega.</b> Apply karne se pehle current data ka <b>safety backup</b> voyageedtravel@gmail.com pe email hoga — agar wo fail hua toh restore chalu nahi hoga.
+                    <b>⚠️ This changes the database.</b> Before it is applied, a <b>safety backup</b> of the current data is emailed to voyageedtravel@gmail.com. If that fails, the restore will not start.
                   </div>}
                   <div style={{display:"flex",gap:12,marginBottom:14}}>
                     <label style={{flex:1,padding:"10px 12px",border:"2px solid "+(restoreMode==="merge"?"#dc2626":"#e3eaf7"),borderRadius:9,cursor:"pointer",background:restoreMode==="merge"?"#fef2f2":"#fff"}}>
                       <input type="radio" name="rmode" checked={restoreMode==="merge"} onChange={()=>setRestoreMode("merge")} style={{marginRight:6}}/>
                       <b style={{fontSize:12,color:"#0f2350"}}>Merge (safe)</b>
-                      <div style={{fontSize:10.5,color:"#6b7a99",marginTop:3}}>Backup se documents upsert honge. Backup mein jo nahi hai wo current mein bacha rahega.</div>
+                      <div style={{fontSize:10.5,color:"#6b7a99",marginTop:3}}>Records from the backup are added or updated. Anything not in the backup stays as it is.</div>
                     </label>
                     <label style={{flex:1,padding:"10px 12px",border:"2px solid "+(restoreMode==="replace"?"#dc2626":"#e3eaf7"),borderRadius:9,cursor:"pointer",background:restoreMode==="replace"?"#fef2f2":"#fff"}}>
                       <input type="radio" name="rmode" checked={restoreMode==="replace"} onChange={()=>setRestoreMode("replace")} style={{marginRight:6}}/>
                       <b style={{fontSize:12,color:"#dc2626"}}>Replace (wipe)</b>
-                      <div style={{fontSize:10.5,color:"#6b7a99",marginTop:3}}>Har collection wipe hoga, phir backup se load. "Us moment pe wapas jao" — but permanent.</div>
+                      <div style={{fontSize:10.5,color:"#6b7a99",marginTop:3}}>Every collection is wiped, then loaded from the backup. This goes back to that exact moment, permanently.</div>
                     </label>
                   </div>
                   <div style={{background:"#f8fafd",border:"1px solid #eef2f8",borderRadius:10,padding:"14px 16px"}}>
@@ -4939,8 +4939,8 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
           <div style={{background:"linear-gradient(135deg,#4169E1,#5b7fff)",borderRadius:14,padding:"18px 22px",marginBottom:18,color:"#fff",boxShadow:"0 12px 30px -10px rgba(65,105,225,.5)"}}>
             <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:10}}>
               <div>
-                <div style={{fontSize:15,fontWeight:800,letterSpacing:.3}}>☀️ Aaj ka Business Brief</div>
-                <div style={{fontSize:12,opacity:.9}}>AI tumhara poora business padh ke bataye aaj kya zaroori hai</div>
+                <div style={{fontSize:15,fontWeight:800,letterSpacing:.3}}>☀️ Business Brief for Today</div>
+                <div style={{fontSize:12,opacity:.9}}>AI reads your whole business and tells you what matters today</div>
               </div>
               <button onClick={generateDailyBrief} disabled={briefBusy}
                 style={{background:"#fff",color:"#4169E1",border:"none",borderRadius:9,padding:"11px 20px",fontWeight:800,cursor:"pointer",fontSize:14}}>
@@ -5073,8 +5073,8 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14,flexWrap:"wrap",gap:8}}>
             <div style={{fontSize:12,color:"#6b7a99",fontWeight:700,letterSpacing:1.5,textTransform:"uppercase"}}>Queries ({allDeals.length})</div>
             <div style={{display:"flex",gap:8}}>
-              <button onClick={exportAllDeals} className="btn btn-sm" title="Saari deals ki JSON file download — Google Drive me safe rakho">⬇️ Backup</button>
-              <label className="btn btn-sm" style={{cursor:"pointer"}} title="Backup file se deals wapas lao (naya device / data loss)">⬆️ Restore
+              <button onClick={exportAllDeals} className="btn btn-sm" title="Download all deals as a JSON file. Keep it safe in Google Drive">⬇️ Backup</button>
+              <label className="btn btn-sm" style={{cursor:"pointer"}} title="Bring deals back from a backup file (new device / data loss)">⬆️ Restore
                 <input type="file" accept=".json,application/json" style={{display:"none"}} onChange={e=>{const f=e.target.files&&e.target.files[0]; if(f) importDealsFile(f); e.target.value="";}}/>
               </label>
             </div>
@@ -5128,8 +5128,8 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                       <span style={{fontSize:9,fontWeight:800,padding:"2px 7px",borderRadius:20,background:_sm.bg,color:_sm.color}}>{_sm.icon} {_stage}</span>
                       {(()=>{ const sb=siblingsOf(d,allDeals);
                         return <>
-                          {sb.length>1&&<span title="Is client ki enquiry mein itne destinations hain" style={{fontSize:9,fontWeight:800,padding:"2px 7px",borderRadius:20,background:"#e0f7fb",color:"#0e7490"}}>🗺️ {sb.length} destinations</span>}
-                          {isFrozenPkg(d,sb)&&<span title="Client ne is enquiry ka dusra destination book kiya" style={{fontSize:9,fontWeight:800,padding:"2px 7px",borderRadius:20,background:"#f1f5f9",color:"#94a3b8"}}>🔒 Not chosen</span>}
+                          {sb.length>1&&<span title="Number of destinations in this client's enquiry" style={{fontSize:9,fontWeight:800,padding:"2px 7px",borderRadius:20,background:"#e0f7fb",color:"#0e7490"}}>🗺️ {sb.length} destinations</span>}
+                          {isFrozenPkg(d,sb)&&<span title="The client booked another destination from this enquiry" style={{fontSize:9,fontWeight:800,padding:"2px 7px",borderRadius:20,background:"#f1f5f9",color:"#94a3b8"}}>🔒 Not chosen</span>}
                         </>; })()}
                     </div>
                     <div style={{fontSize:12,color:"#6b7a99"}}>{d.destination||"No destination"}</div>
@@ -5193,7 +5193,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                   </div>
                 </div>
                 <div style={{maxHeight:"70vh",overflowY:"auto"}}>
-                  {rows.length===0?<div style={{padding:"30px",textAlign:"center",color:"#94a3b8"}}>Is category mein koi deal nahi.</div>:rows.map(({deal:d,value})=>{
+                  {rows.length===0?<div style={{padding:"30px",textAlign:"center",color:"#94a3b8"}}>No deals in this category.</div>:rows.map(({deal:d,value})=>{
                     const vendors=[...(d.hotelVendors||[]).map(v=>({...v,_k:"Hotel",_n:v.hotelName||v.name})),
                                    ...(d.flightVendors||[]).map(v=>({...v,_k:"Flight",_n:v.name})),
                                    ...(d.trainVendors||[]).map(v=>({...v,_k:"Train",_n:v.name})),
@@ -5250,7 +5250,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
         <div onClick={()=>!aiXBusy&&setAiX(null)} style={{position:"fixed",inset:0,background:"rgba(10,21,48,.55)",zIndex:1001,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
           <div onClick={e=>e.stopPropagation()} style={{background:"#fff",borderRadius:18,width:"100%",maxWidth:480,maxHeight:"88vh",overflowY:"auto",padding:"22px",boxShadow:"0 30px 80px rgba(0,0,0,.35)"}}>
             <div style={{fontSize:15,fontWeight:800,color:"#0f2350",marginBottom:4}}>✨ AI Extract — {aiX==="flight"?"Flight Details":aiX==="hotel"?"Hotel Details":aiX==="train"?"Train Details":aiX==="passport"?"Passport / ID Details":aiX==="ticket"?"E-Ticket (PNR, passengers, segments)":"Land / Itinerary"}</div>
-            <div style={{fontSize:11,color:"#7d8bab",marginBottom:12}}>{aiX==="train"?"IRCTC ticket, Eurostar booking, Shinkansen reservation — pic ya PDF paste/upload karo. AI train number, station codes, PNR, class sab bhar dega.":aiX==="ticket"?"Akbar / MakeMyTrip ka e-ticket paste ya upload karo — AI PNR, passenger names, ticket numbers aur saare segments padh lega, phir Voyage-Ed branded ticket ban jayega.":aiX==="passport"?"Passport ya Aadhaar ki photo(s) paste/upload karo — AI naam, DOB, passport number, issue/expiry sab bhar dega. Surname na ho toh LNU daal dega.":<>Vendor ka email text paste karo, ya quote/PNR/itinerary ki <b>photo</b> — AI khud padh ke {aiX==="land"?"day-wise itinerary":"saare columns"} bhar dega. Baad mein form mein edit kar sakte ho.</>}</div>
+            <div style={{fontSize:11,color:"#7d8bab",marginBottom:12}}>{aiX==="train"?"IRCTC ticket, Eurostar booking or Shinkansen reservation: paste or upload a picture or PDF. AI fills in the train number, station codes, PNR and class.":aiX==="ticket"?"Paste or upload an Akbar / MakeMyTrip e-ticket. AI reads the PNR, passenger names, ticket numbers and all segments, then makes a Voyage-Ed branded ticket.":aiX==="passport"?"Paste or upload passport or Aadhaar photo(s). AI fills in the name, DOB, passport number and issue/expiry dates. If there is no surname it enters LNU.":<>Paste the vendor's email text, or a <b>photo</b> of the quote/PNR/itinerary. AI fills in {aiX==="land"?"the day-wise itinerary":"all the columns"}. You can edit it in the form afterwards.</>}</div>
             <div tabIndex={0}
               onPaste={e=>{
                 const items=Array.from(e.clipboardData.items||[]);
@@ -5259,7 +5259,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                 if(files.length){ e.preventDefault(); files.forEach(it=>{const f=it.getAsFile(); if(f) window.__veFileToData(f,(d)=>setAiXImgs(a=>[...a,d]),hiRes);}); }
               }}
               style={{border:"2px dashed #c4b5fd",borderRadius:12,padding:"14px",textAlign:"center",fontSize:11.5,color:"#5b21b6",background:"#faf8ff",outline:"none",marginBottom:10,cursor:"text"}}>
-              📋 <b>Click karke Ctrl+V</b> — photo ya PDF (multiple bhi)
+              📋 <b>Click, then Ctrl+V</b> to paste a photo or PDF (multiple allowed)
               <label style={{display:"inline-block",marginLeft:10,background:"#ede9fe",border:"1px solid #c4b5fd",borderRadius:8,padding:"5px 12px",cursor:"pointer",fontSize:10.5,fontWeight:700}}>📁 Choose
                 <input type="file" accept="image/*,application/pdf" multiple style={{display:"none"}} onChange={e=>{const hiRes=(aiX==="passport"||aiX==="ticket")?1600:760; Array.from(e.target.files||[]).forEach(f=>window.__veFileToData(f,(d)=>setAiXImgs(a=>[...a,d]),hiRes)); e.target.value="";}}/>
               </label>
@@ -5276,10 +5276,10 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                 </div>
               )}
             </div>
-            <textarea value={aiXText} onChange={e=>setAiXText(e.target.value)} rows={5} placeholder={"Ya vendor ka email/message text yahan paste karo...\n(dono bhi de sakte ho — pic + text)"}
+            <textarea value={aiXText} onChange={e=>setAiXText(e.target.value)} rows={5} placeholder={"Or paste the vendor's email or message here...\n(you can use both, picture and text)"}
               style={{width:"100%",border:"1px solid #d4e0f5",borderRadius:10,padding:"10px 12px",fontSize:11.5,outline:"none",resize:"vertical",fontFamily:"inherit",lineHeight:1.6,marginBottom:12}}/>
             <div style={{display:"flex",gap:10}}>
-              <button disabled={aiXBusy} onClick={runAIExtract} style={{flex:2,background:aiXBusy?"#c4b5fd":"linear-gradient(135deg,#6d28d9,#8b5cf6)",color:"#fff",border:"none",borderRadius:11,padding:"13px",cursor:aiXBusy?"wait":"pointer",fontSize:13,fontWeight:800}}>{aiXBusy?"🔎 AI padh raha hai...":"✨ Extract & Auto-Fill"}</button>
+              <button disabled={aiXBusy} onClick={runAIExtract} style={{flex:2,background:aiXBusy?"#c4b5fd":"linear-gradient(135deg,#6d28d9,#8b5cf6)",color:"#fff",border:"none",borderRadius:11,padding:"13px",cursor:aiXBusy?"wait":"pointer",fontSize:13,fontWeight:800}}>{aiXBusy?"🔎 AI is reading...":"✨ Extract & Auto-Fill"}</button>
               <button disabled={aiXBusy} onClick={()=>{setAiX(null);setAiXText("");setAiXImgs([]);}} style={{flex:1,background:"transparent",border:"1px solid #e3eaf7",borderRadius:11,padding:"13px",cursor:"pointer",fontSize:12,fontWeight:700,color:"#7d8bab"}}>Cancel</button>
             </div>
           </div>
@@ -5310,34 +5310,34 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
 
             {dirty&&(
               <div style={{display:"flex",alignItems:"center",gap:10,background:"#fdeaea",border:"1px solid #f5c6c6",borderRadius:10,padding:"9px 12px",marginBottom:12}}>
-                <span style={{fontSize:12,fontWeight:700,color:"#b91c1c",flex:1}}>⚠️ Unsaved changes — proposal purane data se ban sakti hai</span>
+                <span style={{fontSize:12,fontWeight:700,color:"#b91c1c",flex:1}}>⚠️ Unsaved changes. The proposal may use old data</span>
                 <button onClick={()=>saveToAllDeals(false)} disabled={apiLoading} style={{background:"#b91c1c",color:"#fff",border:"none",borderRadius:8,padding:"6px 14px",cursor:"pointer",fontSize:11,fontWeight:800}}>{apiLoading?"Saving...":"💾 Save now"}</button>
               </div>
             )}
             {(function(){var ws=propWarnings(); return ws.length?(
               <div style={{background:"#fdf6e5",border:"1px solid #ecd9a0",borderRadius:10,padding:"10px 14px",marginBottom:12}}>
-                <div style={{fontSize:10,letterSpacing:1.5,color:"#8a6d1a",fontWeight:800,marginBottom:5}}>⚠️ CHECK KARO ({ws.length})</div>
+                <div style={{fontSize:10,letterSpacing:1.5,color:"#8a6d1a",fontWeight:800,marginBottom:5}}>⚠️ PLEASE CHECK ({ws.length})</div>
                 {ws.map(function(x,i){return <div key={i} style={{fontSize:11.5,color:"#7a5c10",lineHeight:1.7}}>• {x}</div>;})}
               </div>
             ):null;})()}
             {imgHealth==="checking"&&(
-              <div style={{background:"#f4f7fc",border:"1px solid #d4e0f5",borderRadius:10,padding:"8px 12px",fontSize:11,color:"#5a6b8c",marginBottom:12}}>🔎 Destination images live check ho rahi hain...</div>
+              <div style={{background:"#f4f7fc",border:"1px solid #d4e0f5",borderRadius:10,padding:"8px 12px",fontSize:11,color:"#5a6b8c",marginBottom:12}}>🔎 Checking destination images...</div>
             )}
             {imgHealth&&imgHealth!=="checking"&&imgHealth.dead&&imgHealth.dead.length>0&&(
-              <div style={{background:"#fdf1f1",border:"1px solid #f3c6c6",borderRadius:10,padding:"8px 12px",fontSize:11,color:"#b91c1c",marginBottom:12,fontWeight:600}}>⚠️ {imgHealth.dead.length} image(s) dead nikli — fikar mat karo, PDF mein automatically skip ho jayengi. Chaaho toh Custom Cover URL de do.</div>
+              <div style={{background:"#fdf1f1",border:"1px solid #f3c6c6",borderRadius:10,padding:"8px 12px",fontSize:11,color:"#b91c1c",marginBottom:12,fontWeight:600}}>⚠️ {imgHealth.dead.length} image(s) could not be loaded. They are skipped in the PDF automatically. You can also enter a Custom Cover URL.</div>
             )}
             {imgHealth&&imgHealth!=="checking"&&imgHealth.dead&&imgHealth.dead.length===0&&imgHealth.ok>0&&(
-              <div style={{background:"#f0faf2",border:"1px solid #c9e8d0",borderRadius:10,padding:"8px 12px",fontSize:11,color:"#15803d",marginBottom:12,fontWeight:600}}>✅ Saari {imgHealth.ok} destination images live hain</div>
+              <div style={{background:"#f0faf2",border:"1px solid #c9e8d0",borderRadius:10,padding:"8px 12px",fontSize:11,color:"#15803d",marginBottom:12,fontWeight:600}}>✅ All {imgHealth.ok} destination images are working</div>
             )}
             <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:12}}>
               <span style={{flex:1,fontSize:11,fontWeight:800,borderRadius:8,padding:"8px 12px",background:quoteDaysLeft>3?"#f0faf4":quoteDaysLeft>=1?"#fff7ed":"#fdf1f1",color:quoteDaysLeft>3?"#15803d":quoteDaysLeft>=1?"#c2660a":"#b91c1c",border:"1px solid "+(quoteDaysLeft>3?"#cfe9d6":quoteDaysLeft>=1?"#f3dfc0":"#f3c6c6")}}>
-                ⏳ Quote valid till {quoteVTDisplay}{deal.quoteValidTill?` — ${quoteDaysLeft} din ${quoteDaysLeft===1?"bacha":"bache"}`:" (generate pe lock hogi)"}
+                ⏳ Quote valid till {quoteVTDisplay}{deal.quoteValidTill?` — ${quoteDaysLeft} day${quoteDaysLeft===1?"":"s"} left`:" (locks when generated)"}
               </span>
-              <button onClick={extendQuoteVT} title="+7 din" style={{background:"#eef3fc",border:"1px solid #c2d2ee",borderRadius:8,padding:"8px 12px",cursor:"pointer",fontSize:11,fontWeight:800,color:"#334e82"}}>🔄 +7d</button>
+              <button onClick={extendQuoteVT} title="+7 days" style={{background:"#eef3fc",border:"1px solid #c2d2ee",borderRadius:8,padding:"8px 12px",cursor:"pointer",fontSize:11,fontWeight:800,color:"#334e82"}}>🔄 +7d</button>
             </div>
             <div style={{fontSize:11,fontWeight:700,color:"#5a6b8c",letterSpacing:.5,marginBottom:6}}>💺 OCCUPANCY PRICING (optional — sharing-wise per person)</div>
             {(deal.pricingRows||[]).length===0&&(
-              <button onClick={()=>setDeal(d=>({...d,pricingRows:[{id:uid(),cat:OCC_CATS[0],count:"2",pp:""}]}))} style={{width:"100%",background:"#f4f7fc",border:"1px dashed #c2d2ee",borderRadius:10,padding:"11px",cursor:"pointer",fontSize:12,fontWeight:700,color:"#334e82",marginBottom:14}}>➕ Twin/Single/Triple/Child-wise pricing likho</button>
+              <button onClick={()=>setDeal(d=>({...d,pricingRows:[{id:uid(),cat:OCC_CATS[0],count:"2",pp:""}]}))} style={{width:"100%",background:"#f4f7fc",border:"1px dashed #c2d2ee",borderRadius:10,padding:"11px",cursor:"pointer",fontSize:12,fontWeight:700,color:"#334e82",marginBottom:14}}>➕ Enter Twin/Single/Triple/Child-wise pricing</button>
             )}
             {(deal.pricingRows||[]).length>0&&(()=>{
               const rows=deal.pricingRows||[];
@@ -5361,16 +5361,16 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                   </div>
                   <label style={{display:"flex",gap:8,alignItems:"center",background:grand>0?"#f0faf4":"#fff",border:"1px solid "+(deal.usePricingTotal?"#15803d":"#e3eaf7"),borderRadius:8,padding:"8px 10px",cursor:"pointer",fontSize:11.5,fontWeight:700,color:"#0f2350"}}>
                     <input type="checkbox" checked={!!deal.usePricingTotal} onChange={e=>setDeal(d=>({...d,usePricingTotal:e.target.checked}))} style={{width:15,height:15,accentColor:"#15803d"}}/>
-                    Is total ko package price banao: <span className="mono" style={{color:"#15803d"}}>₹{grand.toLocaleString("en-IN")}</span>
+                    Use this total as the package price: <span className="mono" style={{color:"#15803d"}}>₹{grand.toLocaleString("en-IN")}</span>
                   </label>
-                  <div style={{fontSize:9.5,color:"#9aa7c4",marginTop:5}}>Ex: 12L total, 6 pax → system khud ₹2L/person dikhata hai. Sharing-wise chahiye toh yahan rows bharo — PDF mein poora breakdown table aayega.</div>
+                  <div style={{fontSize:9.5,color:"#9aa7c4",marginTop:5}}>Ex: 12L total, 6 pax → the system shows ₹2L/person by itself. For sharing-wise prices, fill in the rows here and the PDF shows a full breakdown table.</div>
                 </div>
               );
             })()}
-            <div style={{fontSize:11,fontWeight:700,color:"#5a6b8c",letterSpacing:.5,marginBottom:6}}>🏨 3★ / 4★ / 5★ OPTIONS (optional — teeno ek PDF mein side-by-side)</div>
+            <div style={{fontSize:11,fontWeight:700,color:"#5a6b8c",letterSpacing:.5,marginBottom:6}}>🏨 3★ / 4★ / 5★ OPTIONS (optional, all three side by side in one PDF)</div>
             <label style={{display:"flex",gap:8,alignItems:"center",background:deal.useTiers?"#f0f5ff":"#fff",border:"1px solid "+(deal.useTiers?"#4169E1":"#e3eaf7"),borderRadius:8,padding:"9px 11px",cursor:"pointer",fontSize:11.5,fontWeight:700,color:"#0f2350",marginBottom:deal.useTiers?10:14}}>
               <input type="checkbox" checked={!!deal.useTiers} onChange={e=>setDeal(d=>({...d,useTiers:e.target.checked}))} style={{width:15,height:15,accentColor:"#4169E1"}}/>
-              3 options wali comparison PDF banao (client ko teeno choices dikhao)
+              Make a 3-option comparison PDF (show the client all three choices)
             </label>
             {deal.useTiers&&(()=>{
               const updTier=(tid,k,v)=>setDeal(d=>({...d,tiers:(d.tiers||[]).map(t=>t.id===tid?{...t,[k]:v}:t)}));
@@ -5401,7 +5401,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                           </div>
                         </div>
                       ))}
-                      <button onClick={()=>addTierHotel(t.id)} style={{background:"#eef3fc",border:"1px dashed #c2d2ee",borderRadius:7,padding:"6px",cursor:"pointer",fontSize:10.5,fontWeight:700,color:"#334e82",width:"100%",marginBottom:8}}>+ Aur hotel is tier mein</button>
+                      <button onClick={()=>addTierHotel(t.id)} style={{background:"#eef3fc",border:"1px dashed #c2d2ee",borderRadius:7,padding:"6px",cursor:"pointer",fontSize:10.5,fontWeight:700,color:"#334e82",width:"100%",marginBottom:8}}>+ Add another hotel to this tier</button>
                       <div style={{display:"flex",gap:8,alignItems:"center"}}>
                         <span style={{fontSize:11,fontWeight:700,color:"#5a6b8c",whiteSpace:"nowrap"}}>Total package ₹</span>
                         <input className="mono" type="number" value={t.totalPrice} onChange={e=>updTier(t.id,"totalPrice",e.target.value)} placeholder="e.g. 1135500" style={{flex:1,border:"1px solid #d4e0f5",borderRadius:8,padding:"8px",fontSize:12,outline:"none",minWidth:0}}/>
@@ -5410,18 +5410,18 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                       <button onClick={()=>setDeal(d=>({...d,status:t.booked?d.status:"Booked",tiers:(d.tiers||[]).map(x=>x.id===t.id?{...x,booked:!x.booked}:{...x,booked:false})}))}
                         style={{marginTop:8,width:"100%",border:"none",borderRadius:8,padding:"9px",cursor:"pointer",fontSize:11.5,fontWeight:800,letterSpacing:.3,
                         background:t.booked?"linear-gradient(135deg,#15803d,#1a9e4b)":"#eef3fc",color:t.booked?"#fff":"#334e82"}}>
-                        {t.booked?"✓ CLIENT BOOKED THIS TIER — selling price locked":"📌 Client ne yeh choose kiya — Book this tier"}
+                        {t.booked?"✓ CLIENT BOOKED THIS TIER — selling price locked":"📌 Client chose this. Book this tier"}
                       </button>
                     </div>}
                   </div>;
                 })}
-                <div style={{fontSize:9.5,color:"#9aa7c4"}}>Har tier mein hotel + photo URL + total price bharo. Quotation generate karne pe teeno side-by-side aa jayenge, per-person price bada dikhega. Kam se kam 1 tier tick + price zaroori.</div>
+                <div style={{fontSize:9.5,color:"#9aa7c4"}}>Fill in the hotel, photo URL and total price for each tier. The quotation shows all three side by side with a large per-person price. At least 1 tier must be ticked and priced.</div>
               </div>;
             })()}
-            <div style={{fontSize:11,fontWeight:700,color:"#5a6b8c",letterSpacing:.5,marginBottom:6}}>🆚 COMPARE (Option A = yeh deal)</div>
+            <div style={{fontSize:11,fontWeight:700,color:"#5a6b8c",letterSpacing:.5,marginBottom:6}}>🆚 COMPARE (Option A = this deal)</div>
             <div style={{display:"flex",gap:8,marginBottom:14}}>
               <select value={propCompareId} onChange={e=>setPropCompareId(e.target.value)} style={{flex:1,border:"1px solid #d4e0f5",borderRadius:10,padding:"10px",fontSize:12,outline:"none",background:"#fff"}}>
-                <option value="">Option B chuno (doosri deal)...</option>
+                <option value="">Choose Option B (another deal)...</option>
                 {(allDeals||[]).filter(x=>x._localId!==deal._localId).map(x=><option key={x._localId} value={x._localId}>{(x.clientName||"—")+" · "+(x.destination||"—")}</option>)}
               </select>
               <button onClick={openComparison} disabled={!propCompareId} style={{background:propCompareId?"linear-gradient(135deg,#0d1b3e,#1a3060)":"#e3eaf7",color:propCompareId?"#fff":"#9aa7c4",border:"none",borderRadius:10,padding:"10px 16px",cursor:propCompareId?"pointer":"not-allowed",fontSize:12,fontWeight:800}}>🆚 PDF</button>
@@ -5437,7 +5437,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
               <div style={{marginBottom:14}}>
                 <textarea value={propCancelCustom} onChange={e=>setPropCancelCustom(e.target.value)} rows={5} placeholder={"One condition per line — e.g.\nNon-refundable once booked (cruise fare)\n45-31 days: 25% of total cost\n30-0 days: 100% of total cost"}
                   style={{width:"100%",background:"#fdf6e5",border:"1px dashed #c9961a",borderRadius:10,padding:"10px 13px",fontSize:12,outline:"none",resize:"vertical",fontFamily:"inherit",lineHeight:1.6}}/>
-                <div style={{fontSize:10,color:"#8a6d1a",marginTop:4}}>💡 Yeh terms proposal + legal T&C dono mein automatically apply hongi (e.g. cruise / last-minute booking).</div>
+                <div style={{fontSize:10,color:"#8a6d1a",marginTop:4}}>💡 These terms apply automatically in both the proposal and the legal T&C (e.g. cruise / last-minute booking).</div>
               </div>
             )}
 
@@ -5451,7 +5451,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                 <textarea value={propInc} onChange={e=>setPropInc(e.target.value)} rows={5} style={{width:"100%",background:"#fff",border:"1px solid #d3ecd9",borderRadius:8,padding:"8px 11px",fontSize:11.5,outline:"none",resize:"vertical",fontFamily:"inherit",lineHeight:1.6,marginBottom:8}}/>
                 <div style={{fontSize:10,fontWeight:800,color:"#b4540a",marginBottom:4}}>✖ EXCLUSIONS (one per line)</div>
                 <textarea value={propExc==null?"":propExc} onChange={e=>setPropExc(e.target.value)} rows={4} style={{width:"100%",background:"#fff",border:"1px solid #f3e3cf",borderRadius:8,padding:"8px 11px",fontSize:11.5,outline:"none",resize:"vertical",fontFamily:"inherit",lineHeight:1.6}}/>
-                <button onClick={()=>{setPropInc(null);setPropExc(null);}} style={{marginTop:8,width:"100%",background:"transparent",border:"1px solid #e3eaf7",borderRadius:8,padding:"8px",cursor:"pointer",fontSize:11,fontWeight:700,color:"#7d8bab"}}>↺ Reset to auto (visa/flights ke hisab se)</button>
+                <button onClick={()=>{setPropInc(null);setPropExc(null);}} style={{marginTop:8,width:"100%",background:"transparent",border:"1px solid #e3eaf7",borderRadius:8,padding:"8px",cursor:"pointer",fontSize:11,fontWeight:700,color:"#7d8bab"}}>↺ Reset to auto (based on visa/flights)</button>
               </div>
             )}
             <div style={{fontSize:11,fontWeight:700,color:"#5a6b8c",letterSpacing:.5,marginBottom:6}}>ITINERARY (DAY-WISE)</div>
@@ -5468,10 +5468,10 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                     {propDayPhotos[i]?(
                       <div style={{position:"relative",width:52,flexShrink:0}}>
                         <img src={propDayPhotos[i]} alt="" style={{width:52,height:38,objectFit:"cover",borderRadius:6,border:"1px solid #d4e0f5"}}/>
-                        <button onClick={()=>{const m={...propDayPhotos};delete m[i];setPropDayPhotos(m);}} title="Photo hatao" style={{position:"absolute",top:-7,right:-7,width:17,height:17,borderRadius:"50%",background:"#b91c1c",color:"#fff",border:"none",fontSize:9,cursor:"pointer",lineHeight:"17px",padding:0}}>✕</button>
+                        <button onClick={()=>{const m={...propDayPhotos};delete m[i];setPropDayPhotos(m);}} title="Remove photo" style={{position:"absolute",top:-7,right:-7,width:17,height:17,borderRadius:"50%",background:"#b91c1c",color:"#fff",border:"none",fontSize:9,cursor:"pointer",lineHeight:"17px",padding:0}}>✕</button>
                       </div>
                     ):(
-                      <label tabIndex={0} title="Is day ki photo — click karke Ctrl+V ya file choose"
+                      <label tabIndex={0} title="Photo for this day: click, then Ctrl+V, or choose a file"
                         onPaste={e=>{const it=Array.from(e.clipboardData.items||[]).find(x=>x.type&&x.type.indexOf("image")===0); if(it){e.preventDefault(); const f=it.getAsFile(); if(f) window.__veImgToData(f,(d)=>setPropDayPhotos(m=>({...m,[i]:d})));}}}
                         style={{width:52,height:38,flexShrink:0,border:"1.5px dashed #c2d2ee",borderRadius:6,display:"flex",alignItems:"center",justifyContent:"center",fontSize:15,cursor:"pointer",background:"#f8fafd",outline:"none"}}>📷
                         <input type="file" accept="image/*" style={{display:"none"}} onChange={e=>{const f=e.target.files&&e.target.files[0]; if(f) window.__veImgToData(f,(d)=>setPropDayPhotos(m=>({...m,[i]:d}))); e.target.value="";}}/>
@@ -5489,10 +5489,10 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
 
             <div style={{display:"flex",gap:10}}>
               <button onClick={openProposal} style={{flex:1,background:"linear-gradient(135deg,#0d1b3e,#1a3060)",color:"#fff",border:"none",borderRadius:11,padding:"13px",cursor:"pointer",fontSize:13,fontWeight:800}}>🖨 Preview / PDF</button>
-              <button onClick={downloadProposalHTML} title="Client browser me kholega toh Accept checkbox + submit kaam karega" style={{flex:1,background:"linear-gradient(135deg,#c9961a,#f0c842)",color:"#0d1b3e",border:"none",borderRadius:11,padding:"13px",cursor:"pointer",fontSize:13,fontWeight:800}}>🌐 Interactive Copy</button>
+              <button onClick={downloadProposalHTML} title="The Accept checkbox and submit work when the client opens it in a browser" style={{flex:1,background:"linear-gradient(135deg,#c9961a,#f0c842)",color:"#0d1b3e",border:"none",borderRadius:11,padding:"13px",cursor:"pointer",fontSize:13,fontWeight:800}}>🌐 Interactive Copy</button>
               <button onClick={waProposal} style={{flex:1,background:"#25d366",color:"#fff",border:"none",borderRadius:11,padding:"13px",cursor:"pointer",fontSize:13,fontWeight:800}}>💬 Send WhatsApp</button>
             </div>
-            <div style={{fontSize:10,color:"#8a97b5",marginTop:10,textAlign:"center"}}>PDF: browser print dialog se "Save as PDF" karo, phir WhatsApp pe attach karo</div>
+            <div style={{fontSize:10,color:"#8a97b5",marginTop:10,textAlign:"center"}}>PDF: choose "Save as PDF" in the browser print dialog, then attach it on WhatsApp</div>
           </div>
         </div>
       )}
@@ -5509,11 +5509,11 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
             <div style={{display:"flex",gap:10,alignItems:"center"}}>
               {dirty?<span style={{fontSize:11,color:"#b45309",fontWeight:700}}>● Unsaved</span>:(saveStatus&&<span style={{fontSize:11,color:"#10b981",fontWeight:600}}>✓ {saveStatus}</span>)}
               <button onClick={()=>setProposalOpen(true)} style={{background:"linear-gradient(135deg,#f0c842,#c9961a)",border:"none",borderRadius:8,color:"#0d1b3e",padding:"8px 14px",cursor:"pointer",fontSize:12,fontWeight:800}}>📄 Proposal</button>
-              {siblingsOf(deal, loadAllDeals()).filter(p=>(p.destination||"").trim()||(p.hotelVendors||[]).length||(p.flightVendors||[]).length).length>=2&&<button onClick={openCombinedProposal} title="Saari destinations ek proposal mein" style={{background:"linear-gradient(135deg,#0d1b3e,#1a3060)",border:"none",borderRadius:8,color:"#f0c842",padding:"8px 14px",cursor:"pointer",fontSize:12,fontWeight:800}}>🌍 Combined Proposal</button>}
+              {siblingsOf(deal, loadAllDeals()).filter(p=>(p.destination||"").trim()||(p.hotelVendors||[]).length||(p.flightVendors||[]).length).length>=2&&<button onClick={openCombinedProposal} title="All destinations in one proposal" style={{background:"linear-gradient(135deg,#0d1b3e,#1a3060)",border:"none",borderRadius:8,color:"#f0c842",padding:"8px 14px",cursor:"pointer",fontSize:12,fontWeight:800}}>🌍 Combined Proposal</button>}
               {isBookedStage(deal)&&<button onClick={openVouchers} title="Hotel & service vouchers — Voyage-Ed branded PDF" style={{background:"linear-gradient(135deg,#0d1b3e,#1a3060)",border:"none",borderRadius:8,color:"#f0c842",padding:"8px 14px",cursor:"pointer",fontSize:12,fontWeight:800}}>🎫 Vouchers</button>}
               {isBookedStage(deal)&&(deal.eTickets||[]).length>0&&<button onClick={openETickets} title="Voyage-Ed branded e-tickets" style={{background:"linear-gradient(135deg,#0d1b3e,#1a3060)",border:"none",borderRadius:8,color:"#f0c842",padding:"8px 14px",cursor:"pointer",fontSize:12,fontWeight:800}}>🛫 E-Tickets ({(deal.eTickets||[]).length})</button>}
               <select value={stageOf(deal)} onChange={e=>{const v=e.target.value; setDeal(d=>{const old=stageOf(d); if(old===v) return d; return {...d,stage:v,status:STAGE_TO_STATUS[v]||"Not Actioned",auditLog:[...(d.auditLog||[]),auditEntry(currentUser,"Stage changed",old+" \u2192 "+v)]};});}}
-                title="Deal status — dashboard tabs, funnel aur totals sab isi se chalte hain"
+                title="Deal status. Dashboard tabs, the funnel and totals all depend on this"
                 style={{background:((STAGE_META[stageOf(deal)]||{}).bg||"#eef3fc"),
                   border:"1px solid "+((STAGE_META[stageOf(deal)]||{}).color||"#c2d2ee"),
                   color:((STAGE_META[stageOf(deal)]||{}).color||"#1a2c52"),
@@ -5521,7 +5521,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                 {DEAL_STAGES.map(s=><option key={s} value={s}>{(STAGE_META[s]||{}).icon} {s}</option>)}
               </select>
               <button onClick={newDeal} className="btn btn-sm">+ New</button>
-              <button onClick={duplicateDeal} className="btn btn-sm" title="Same package naye client ke liye — payments/refunds fresh">⧉ Duplicate</button>
+              <button onClick={duplicateDeal} className="btn btn-sm" title="Same package for a new client, with payments and refunds reset">⧉ Duplicate</button>
               <button onClick={saveToAllDeals} className="btn btn-ind" disabled={apiLoading}>{apiLoading?"Saving...":"💾 Save Deal"}</button>
             </div>
             <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap",marginTop:2}}>
@@ -5587,7 +5587,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
               if(!showAlways) return null;
               return <div className="card" style={{borderColor:"#0891b2"}}>
                 <div className="sec-head" style={{color:"#0891b2"}}>🗺️ Destinations in this Enquiry {sibs.length>1&&<span style={{fontSize:11,fontWeight:700,background:"#e0f7fb",color:"#0e7490",padding:"2px 9px",borderRadius:10,marginLeft:6}}>{sibs.length} packages</span>}</div>
-                <div style={{fontSize:11.5,color:"#6b7a99",marginBottom:10}}>Ek hi client, alag-alag destinations. Har package ka apna hotel, pricing aur status hota hai — client details sab mein same rehti hain.</div>
+                <div style={{fontSize:11.5,color:"#6b7a99",marginBottom:10}}>One client, several destinations. Each package has its own hotels, pricing and status. Client details are shared by all.</div>
                 <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
                   {sibs.map(p=>{
                     const on=(p._localId&&p._localId===deal._localId)||(p._id&&p._id===deal._id);
@@ -5596,7 +5596,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                     const frozen=isFrozenPkg(p,sibs);
                     return <div key={p._localId||p._id} style={{position:"relative"}}>
                       <button onClick={()=>{ if(!on) openDeal(p); }}
-                        title={frozen?"Client ne dusra destination book kiya — ye package freeze hai":""}
+                        title={frozen?"The client booked another destination, so this package is frozen":""}
                         style={{border:"1px solid "+(on?"#0891b2":frozen?"#e2e8f0":"#d4e0f5"),
                           background:on?"#e0f7fb":frozen?"#f8fafc":"#fff",borderRadius:11,
                           padding:"9px 13px",paddingRight:sibs.length>1?26:13,cursor:on?"default":"pointer",
@@ -5612,7 +5612,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                         </div>
                       </button>
                       {sibs.length>1&&<button onClick={(e)=>{e.stopPropagation();deletePackage(p);}}
-                        title="Ye destination delete karo"
+                        title="Delete this destination"
                         style={{position:"absolute",top:5,right:5,border:"none",background:"transparent",
                           color:"#cbd5e1",cursor:"pointer",fontSize:13,lineHeight:1,padding:2,fontWeight:700}}
                         onMouseEnter={e=>e.currentTarget.style.color="#dc2626"}
@@ -5629,8 +5629,8 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                 {isFrozenPkg(deal,sibs)&&<div style={{marginTop:11,background:"#fffbeb",border:"1px solid #fde68a",
                   borderRadius:10,padding:"11px 13px",display:"flex",gap:11,alignItems:"center",flexWrap:"wrap"}}>
                   <div style={{flex:"1 1 220px",fontSize:12,color:"#92400e",lineHeight:1.55}}>
-                    🔒 <b>Ye package freeze hai</b> — client ne <b>{(sibs.find(isBookedStage)||{}).destination||"dusra destination"}</b> book kar liya hai.
-                    Dekh sakte ho, par re-quote karne ke liye pehle unfreeze karo.
+                    🔒 <b>This package is frozen.</b> The client booked <b>{(sibs.find(isBookedStage)||{}).destination||"another destination"}</b>.
+                    You can view it, but unfreeze it before re-quoting.
                   </div>
                   <button onClick={()=>setPkgUnfrozen(deal,true)}
                     style={{border:"none",borderRadius:8,padding:"9px 15px",cursor:"pointer",fontSize:11.5,
@@ -5642,11 +5642,11 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                 {deal.unfrozen&&enquiryHasBooking(sibs)&&!isBookedStage(deal)&&<div style={{marginTop:11,
                   background:"#f0fdf4",border:"1px solid #bbf7d0",borderRadius:10,padding:"9px 13px",
                   display:"flex",gap:11,alignItems:"center",flexWrap:"wrap"}}>
-                  <div style={{flex:"1 1 220px",fontSize:11.5,color:"#166534"}}>🔓 Ye package re-quote ke liye khula hai.</div>
+                  <div style={{flex:"1 1 220px",fontSize:11.5,color:"#166534"}}>🔓 This package is open for re-quoting.</div>
                   <button onClick={()=>setPkgUnfrozen(deal,false)}
                     style={{border:"1px solid #bbf7d0",borderRadius:8,padding:"7px 13px",cursor:"pointer",
                       fontSize:11,fontWeight:800,background:"#fff",color:"#166534",whiteSpace:"nowrap"}}>
-                    Wapas freeze karo
+                    Freeze again
                   </button>
                 </div>}
                 {(()=>{ const active=sibs.filter(p=>!isFrozenPkg(p,sibs));
@@ -5684,9 +5684,9 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                 const F=(x)=>x?new Date(x).toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"}):"—";
                 const td=travelDateOf(deal), bd=bookingDateOf(deal);
                 return <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:4}}>
-                  {[{i:"🗓️",l:"Query Date",v:F(queryDateOf(deal)),h:"auto — jis din query bani"},
-                    {i:"✈️",l:"Travel Date",v:F(td),h:"auto — pehli flight / pehla hotel check-in"},
-                    {i:"💰",l:"Booking Date",v:F(bd),h:"auto — client ki pehli payment"}].map((c,i)=>(
+                  {[{i:"🗓️",l:"Query Date",v:F(queryDateOf(deal)),h:"auto: day the query was created"},
+                    {i:"✈️",l:"Travel Date",v:F(td),h:"auto: first flight / first hotel check-in"},
+                    {i:"💰",l:"Booking Date",v:F(bd),h:"auto: first payment from the client"}].map((c,i)=>(
                     <div key={i} title={c.h} style={{flex:"1 1 150px",background:"#f8fafd",border:"1px solid #e3eaf7",borderRadius:9,padding:"8px 11px"}}>
                       <div style={{fontSize:9,color:"#7d8bab",letterSpacing:.8,textTransform:"uppercase"}}>{c.i} {c.l}</div>
                       <div style={{fontSize:12.5,fontWeight:800,color:"#0f2350",marginTop:2}}>{c.v}</div>
@@ -5694,7 +5694,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                   ))}
                 </div>;
               })()}
-              {shouldAutoComplete(deal)&&<div style={{marginTop:8,background:"#e0f7fb",border:"1px solid #a5e5ef",borderRadius:9,padding:"8px 11px",fontSize:11.5,color:"#0e7490",fontWeight:700}}>🏁 Travel date nikal chuki hai — ye deal apne-aap <b>Completed</b> ho jayegi.</div>}
+              {shouldAutoComplete(deal)&&<div style={{marginTop:8,background:"#e0f7fb",border:"1px solid #a5e5ef",borderRadius:9,padding:"8px 11px",fontSize:11.5,color:"#0e7490",fontWeight:700}}>🏁 The travel date has passed. This deal will move to <b>Completed</b> automatically.</div>}
             </div>
             <div className="card">
               <div className="sec-head">Client Information</div>
@@ -5726,7 +5726,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
               <h2 style={{fontSize:18,fontWeight:800}}>✈️ Flight Vendors</h2>
               {deal.flightVendors.length<10&&<button className="btn btn-ind" onClick={addFV}>+ Add Flight Vendor</button>}
               <button onClick={()=>setAiX("flight")} className="btn" style={{background:"linear-gradient(135deg,#6d28d9,#8b5cf6)",color:"#fff",border:"none"}}>✨ AI Extract (pic/email)</button>
-              <button onClick={()=>setAiX("ticket")} title="Akbar / MakeMyTrip e-ticket upload karo — Voyage-Ed branded ticket ban jayega" className="btn" style={{background:"linear-gradient(135deg,#0d1b3e,#1a3060)",color:"#f0c842",border:"none"}}>🛫 AI Read Ticket</button>
+              <button onClick={()=>setAiX("ticket")} title="Upload an Akbar / MakeMyTrip e-ticket to make a Voyage-Ed branded ticket" className="btn" style={{background:"linear-gradient(135deg,#0d1b3e,#1a3060)",color:"#f0c842",border:"none"}}>🛫 AI Read Ticket</button>
             </div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10}}>
               {[{l:"Total Cost",v:fmtINR(flight.cost),c:"#5a6b8c"},{l:"Total Selling",v:fmtINR(flight.sell),c:"#1a2c52"},{l:"Profit",v:fmtINR(flight.sell-flight.cost),c:(flight.sell-flight.cost)>=0?"#10b981":"#ef4444"},{l:"Balance to Pay",v:fmtINR(flight.cost-flight.paid),c:(flight.cost-flight.paid)>0?"#ef4444":"#10b981"}].map((s,i)=>(
@@ -5850,9 +5850,9 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                   <button onClick={()=>setAiX("train")} className="btn" style={{background:"linear-gradient(135deg,#6d28d9,#8b5cf6)",color:"#fff",border:"none"}}>✨ AI Extract (pic/PDF)</button>
                 </div>
               </div>
-              <div style={{fontSize:11.5,color:"#6b7a99",marginBottom:12}}>Domestic (IRCTC / Rajdhani / Vande Bharat) ya international (Eurostar, Shinkansen, Trenitalia) — dono add kar sakte ho. Multi-leg journey ke liye segments add karte jao.</div>
+              <div style={{fontSize:11.5,color:"#6b7a99",marginBottom:12}}>Add domestic (IRCTC / Rajdhani / Vande Bharat) or international (Eurostar, Shinkansen, Trenitalia) trains. For a multi-leg journey, keep adding segments.</div>
 
-              {(deal.trainVendors||[]).length===0 && <div style={{textAlign:"center",color:"#a9bce0",fontSize:13,padding:"22px 0"}}>Koi train nahi. "+ Add Train Vendor" se shuru karo.</div>}
+              {(deal.trainVendors||[]).length===0 && <div style={{textAlign:"center",color:"#a9bce0",fontSize:13,padding:"22px 0"}}>No trains yet. Start with "+ Add Train Vendor".</div>}
 
               {/* Summary bar — mirrors Flights/Hotels/Land tabs */}
               {(deal.trainVendors||[]).length>0&&(()=>{
@@ -6036,7 +6036,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                     <div><span className="lbl">City</span><input value={hv.city} onChange={e=>updH(hv.id,"city",e.target.value)} placeholder="Dubai" /></div>
                     <div><span className="lbl">Hotel Name</span><input value={hv.hotelName} onChange={e=>updH(hv.id,"hotelName",e.target.value)} placeholder="Atlantis The Palm" /></div>
                     <div>
-                      <span className="lbl">Hotel Photo <span style={{opacity:.6}}>(optional — proposal me hotel ke saath dikhegi)</span></span>
+                      <span className="lbl">Hotel Photo <span style={{opacity:.6}}>(optional, shown with the hotel in the proposal)</span></span>
                       {hv.photoUrl?(
                         <div style={{display:"flex",alignItems:"center",gap:10,background:"#f4f7fc",border:"1px solid #d4e0f5",borderRadius:8,padding:"6px 10px"}}>
                           <img src={hv.photoUrl} alt="hotel" style={{width:86,height:54,objectFit:"cover",borderRadius:6}} onError={e=>{e.target.style.opacity=.3;}}/>
@@ -6047,8 +6047,8 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                         <div tabIndex={0}
                           onPaste={e=>{const it=Array.from(e.clipboardData.items||[]).find(x=>x.type&&x.type.indexOf("image")===0); if(it){e.preventDefault(); const f=it.getAsFile(); if(f) window.__veImgToData(f,(d)=>updH(hv.id,"photoUrl",d));} else {const t=e.clipboardData.getData("text"); if(t&&t.trim()) updH(hv.id,"photoUrl",t.trim());}}}
                           style={{border:"2px dashed #c2d2ee",borderRadius:8,padding:"14px 12px",textAlign:"center",fontSize:11.5,color:"#334e82",background:"#f8fafd",cursor:"text",outline:"none"}}>
-                          📋 <b>Yahan click karke Ctrl+V</b> se hotel ki photo direct paste karo
-                          <span style={{display:"block",fontSize:10,color:"#7d8bab",marginTop:4}}>(photo copy karo — Google Images me photo pe right-click → Copy Image — ya niche se file choose karo)</span>
+                          📋 <b>Click here, then Ctrl+V</b> to paste the hotel photo
+                          <span style={{display:"block",fontSize:10,color:"#7d8bab",marginTop:4}}>(copy a photo: right-click it in Google Images → Copy Image, or choose a file below)</span>
                           <label style={{display:"inline-block",marginTop:8,background:"#eef3fc",border:"1px solid #c2d2ee",borderRadius:8,padding:"6px 14px",cursor:"pointer",fontSize:11,fontWeight:700}}>
                             📁 Choose file
                             <input type="file" accept="image/*" style={{display:"none"}} onChange={e=>{const f=e.target.files&&e.target.files[0]; if(f) window.__veImgToData(f,(d)=>updH(hv.id,"photoUrl",d)); e.target.value="";}}/>
@@ -6231,9 +6231,9 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                   <button onClick={addTraveller} className="btn btn-ind">+ Add Traveller</button>
                 </div>
               </div>
-              <div style={{fontSize:11.5,color:"#6b7a99",marginBottom:14}}>Har traveller ka naam ek baar daalo — aage rooms, flights aur cancellation mein inhe checkbox se use karoge. Sirf First &amp; Last name zaroori hai.</div>
+              <div style={{fontSize:11.5,color:"#6b7a99",marginBottom:14}}>Enter each traveller's name once. You can then tick them in rooms, flights and cancellations. Only the first and last names are required.</div>
 
-              {(deal.travellers||[]).length===0 && <div style={{textAlign:"center",color:"#a9bce0",fontSize:13,padding:"22px 0"}}>Koi traveller nahi. "Auto-fill" ya "Add Traveller" se shuru karo.</div>}
+              {(deal.travellers||[]).length===0 && <div style={{textAlign:"center",color:"#a9bce0",fontSize:13,padding:"22px 0"}}>No travellers yet. Start with "Auto-fill" or "Add Traveller".</div>}
 
               {(deal.travellers||[]).map((t,i)=>{
                 const nameMissing=!(t.firstName||"").trim() || !(t.lastName||"").trim();
@@ -6254,7 +6254,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                       <select value={t.salutation} onChange={e=>updTraveller(t.id,"salutation",e.target.value)} style={inp3}>{SALUTATIONS.map(s=><option key={s}>{s}</option>)}</select></div>
                     <div><div style={lbl3}>First Name *</div>
                       <input value={t.firstName} onChange={e=>updTraveller(t.id,"firstName",e.target.value)} placeholder="required" style={{...inp3,borderColor:(t.firstName||"").trim()?"#d4e0f5":"#f3c6c6"}}/></div>
-                    <div><div style={lbl3}>Last Name / Surname * {!( t.lastName||"").trim()&&<button onClick={()=>updTraveller(t.id,"lastName","LNU")} title="Passport pe surname nahi hai — LNU (Last Name Unknown) daal do" style={{border:"none",background:"#eef1f7",color:"#334e82",borderRadius:6,padding:"0 6px",fontSize:9,fontWeight:800,cursor:"pointer",marginLeft:4}}>LNU?</button>}</div>
+                    <div><div style={lbl3}>Last Name / Surname * {!( t.lastName||"").trim()&&<button onClick={()=>updTraveller(t.id,"lastName","LNU")} title="No surname on the passport? Enter LNU (Last Name Unknown)" style={{border:"none",background:"#eef1f7",color:"#334e82",borderRadius:6,padding:"0 6px",fontSize:9,fontWeight:800,cursor:"pointer",marginLeft:4}}>LNU?</button>}</div>
                       <input value={t.lastName} onChange={e=>updTraveller(t.id,"lastName",e.target.value)} placeholder="required" style={{...inp3,borderColor:(t.lastName||"").trim()?"#d4e0f5":"#f3c6c6"}}/></div>
                     <div><div style={lbl3}>Type</div>
                       <select value={t.type} onChange={e=>updTraveller(t.id,"type",e.target.value)} style={inp3}>{TRAVELLER_TYPES.map(s=><option key={s}>{s}</option>)}</select></div>
@@ -6270,11 +6270,11 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                       <input type="date" value={t.passportExpiry} onChange={e=>updTraveller(t.id,"passportExpiry",e.target.value)} style={{...inp3,borderColor:expSoon?"#f0a04b":"#d4e0f5"}}/></div></>}
                   </div>
                   {sugType&&sugType!==t.type&&<div style={{fontSize:10.5,color:"#0e7490",marginTop:6,display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
-                    <span>💡 Age {age}y ke hisaab se ye <b>{sugType}</b> hona chahiye.</span>
+                    <span>💡 At age {age}, this should be <b>{sugType}</b>.</span>
                     <button onClick={()=>updTraveller(t.id,"type",sugType)} style={{border:"1px solid #a5e5ef",background:"#e0f7fb",color:"#0e7490",borderRadius:6,padding:"2px 9px",fontSize:9.5,fontWeight:800,cursor:"pointer"}}>Use {sugType}</button>
-                    <span style={{color:"#94a3b8"}}>ya jaise hai waise rehne do</span>
+                    <span style={{color:"#94a3b8"}}>or leave it as it is</span>
                   </div>}
-                  {expSoon&&<div style={{fontSize:10.5,color:"#b45309",marginTop:6}}>⚠️ Passport 6 mahine ke andar expire ho raha hai — travel se pehle check karo.</div>}
+                  {expSoon&&<div style={{fontSize:10.5,color:"#b45309",marginTop:6}}>⚠️ The passport expires within 6 months. Check it before travel.</div>}
                 </div>;
               })}
             </div>
@@ -6320,10 +6320,10 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
               )}
 
               {balanceFromClient>0&&(deal.contactNo||"").trim()&&(
-                <a href={"https://wa.me/"+String(deal.contactNo).replace(/[^0-9]/g,"").replace(/^(?!91)/,"91")+"?text="+encodeURIComponent("Namaste "+(deal.clientName||"ji")+"! 🙏\n\nAapke "+(deal.destination||"trip")+" package (Ref: "+(deal.reference||"")+") ka balance payment ₹"+balanceFromClient.toLocaleString("en-IN")+" pending hai — kindly clear before travel date so everything stays confirmed.\n\nUPI / Bank transfer dono chalega. Koi bhi sawaal ho toh bata dijiye!\n\n— Team Voyage-Ed Travels ✈️")}
+                <a href={"https://wa.me/"+String(deal.contactNo).replace(/[^0-9]/g,"").replace(/^(?!91)/,"91")+"?text="+encodeURIComponent("Hello "+(deal.clientName||"there")+"! 🙏\n\nThe balance payment for your "+(deal.destination||"trip")+" package (Ref: "+(deal.reference||"")+") of ₹"+balanceFromClient.toLocaleString("en-IN")+" is pending. Kindly clear it before the travel date so everything stays confirmed.\n\nUPI and bank transfer both work. Please let us know if you have any questions!\n\n— Team Voyage-Ed Travels ✈️")}
                   target="_blank" rel="noreferrer"
                   style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,background:"linear-gradient(135deg,#128c4b,#25d366)",color:"#fff",borderRadius:10,padding:"12px",marginTop:12,textDecoration:"none",fontSize:13,fontWeight:800}}>
-                  📲 WhatsApp Balance Reminder bhejo — ₹{balanceFromClient.toLocaleString("en-IN")}
+                  📲 Send WhatsApp Balance Reminder: ₹{balanceFromClient.toLocaleString("en-IN")}
                 </a>
               )}
 
@@ -6334,7 +6334,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                   <button onClick={addRefund} className="btn btn-sm" style={{background:"#fdf1f1",color:"#b91c1c",border:"1px solid #f3c6c6"}}>+ Add Refund</button>
                 </div>
                 {totalRefunded>totalClientReceived&&(
-                  <div style={{background:"#fdf1f1",border:"1px solid #f3c6c6",borderRadius:8,padding:"8px 12px",fontSize:11.5,color:"#b91c1c",fontWeight:700,marginBottom:10}}>⚠️ Total refund (₹{totalRefunded.toLocaleString("en-IN")}) client se received amount (₹{totalClientReceived.toLocaleString("en-IN")}) se ZYADA hai — amounts check karo</div>
+                  <div style={{background:"#fdf1f1",border:"1px solid #f3c6c6",borderRadius:8,padding:"8px 12px",fontSize:11.5,color:"#b91c1c",fontWeight:700,marginBottom:10}}>⚠️ Total refund (₹{totalRefunded.toLocaleString("en-IN")}) is MORE than the amount received from the client (₹{totalClientReceived.toLocaleString("en-IN")}). Check the amounts</div>
                 )}
                 {(deal.refunds||[]).length===0&&<div style={{textAlign:"center",padding:16,color:"#c9a0a0",fontSize:12}}>No refunds issued.</div>}
                 {(deal.refunds||[]).map((r,i)=>(
@@ -6342,7 +6342,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
                       <span style={{fontSize:12,color:"#b91c1c",fontWeight:700}}>Refund #{i+1}</span>
                       <div style={{display:"flex",gap:8}}>
-                        <button onClick={()=>printRefundReceipt(r)} className="btn btn-sm" title="Client ko refund ka proof">🧾 Receipt</button>
+                        <button onClick={()=>printRefundReceipt(r)} className="btn btn-sm" title="Refund proof for the client">🧾 Receipt</button>
                         <button onClick={()=>rmRefund(r.id)} className="btn btn-danger">✕ Remove</button>
                       </div>
                     </div>
@@ -6361,7 +6361,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                 ))}
                 {(deal.refunds||[]).length>0&&(
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",background:"#fdf1f1",borderRadius:8,padding:"12px 16px",marginTop:6}}>
-                    <span style={{fontWeight:700,color:"#b91c1c"}}>Total Refunded <span style={{fontSize:10.5,fontWeight:600,color:"#c9a0a0"}}>(selling & profit dono se minus)</span></span>
+                    <span style={{fontWeight:700,color:"#b91c1c"}}>Total Refunded <span style={{fontSize:10.5,fontWeight:600,color:"#c9a0a0"}}>(deducted from both selling and profit)</span></span>
                     <span className="mono" style={{fontSize:18,fontWeight:800,color:"#b91c1c"}}>− {fmtINR(totalRefunded)}</span>
                   </div>
                 )}
@@ -6377,9 +6377,9 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
             <div className="card" style={{borderColor:"#6d28d9",background:"linear-gradient(180deg,#faf8ff,#fff)"}}>
               <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
                 <span style={{fontSize:15,fontWeight:800,color:"#5b21b6"}}>🤖 AI Cancellation</span>
-                <span style={{fontSize:10,fontWeight:700,color:"#8b5cf6",background:"#ede9fe",borderRadius:20,padding:"2px 9px"}}>AI calculate karega</span>
+                <span style={{fontSize:10,fontWeight:700,color:"#8b5cf6",background:"#ede9fe",borderRadius:20,padding:"2px 9px"}}>AI calculates</span>
               </div>
-              <div style={{fontSize:11.5,color:"#6b7a99",marginBottom:12}}>Seedha batao kya hua — jaise <i>"Arjit aur Karishma ki flight cancel, vendor ne 40k kaata, maine client se 55k penalty li"</i>. AI kam se kam sawaal poochhega, calculate karke <b>niche Cancellation Log mein daal dega</b>, aur booking ki cost/selling khud adjust ho jaayegi.</div>
+              <div style={{fontSize:11.5,color:"#6b7a99",marginBottom:12}}>Just say what happened, e.g. <i>"Arjit and Karishma cancelled their flight, the vendor kept 40k, I charged the client a 55k penalty"</i>. AI asks as little as possible, calculates it and <b>adds it to the Cancellation Log below</b>. The booking's cost and selling adjust automatically.</div>
 
               {cxlChat.length>0&&<div style={{maxHeight:300,overflowY:"auto",display:"flex",flexDirection:"column",gap:8,marginBottom:10}}>
                 {cxlChat.map((m,i)=>(
@@ -6388,13 +6388,13 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                     padding:"9px 13px",fontSize:12.5,whiteSpace:"pre-wrap",lineHeight:1.5,
                     border:"1px solid "+(m.role==="user"?"#ddd6fe":"#e3eaf7")}}>{m.content}</div>
                 ))}
-                {cxlBusy&&<div style={{alignSelf:"flex-start",fontSize:12,color:"#8b5cf6",padding:"6px 12px"}}>AI calculate kar raha hai…</div>}
+                {cxlBusy&&<div style={{alignSelf:"flex-start",fontSize:12,color:"#8b5cf6",padding:"6px 12px"}}>AI is calculating…</div>}
               </div>}
 
               <div style={{display:"flex",gap:8}}>
                 <input value={cxlInput} onChange={e=>setCxlInput(e.target.value)}
                   onKeyDown={e=>{if(e.key==="Enter"&&!cxlBusy){cxlSend();}}}
-                  placeholder={cxlChat.length?"Jawab likho…":"Kya cancel hua? seedha batao…"}
+                  placeholder={cxlChat.length?"Type your answer…":"What was cancelled? Just type it…"}
                   style={{flex:1,border:"1px solid #d4c9f5",borderRadius:10,padding:"11px 13px",fontSize:12.5,outline:"none"}}/>
                 <button disabled={cxlBusy||!cxlInput.trim()} onClick={()=>cxlSend()}
                   style={{background:cxlBusy?"#c4b5fd":"linear-gradient(135deg,#6d28d9,#8b5cf6)",color:"#fff",border:"none",borderRadius:10,padding:"0 18px",fontSize:13,fontWeight:800,cursor:cxlBusy?"wait":"pointer"}}>Send</button>
@@ -6405,7 +6405,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
               {cxlProposal&&(()=>{
                 const money=(x)=>"₹"+Math.round(Number(x)||0).toLocaleString("en-IN");
                 return <div style={{marginTop:14,border:"1px solid #c4b5fd",borderRadius:12,padding:"14px",background:"#fff"}}>
-                  <div style={{fontSize:12,fontWeight:800,color:"#5b21b6",marginBottom:10}}>🧮 AI ne ye calculate kiya — apply karne se pehle check karo:</div>
+                  <div style={{fontSize:12,fontWeight:800,color:"#5b21b6",marginBottom:10}}>🧮 AI calculated this. Check it before applying:</div>
                   {(cxlProposal.lines||[]).map((l,i)=>{
                     const comp=dealComponents(deal).find(c=>c.compKind+":"+c.compId===l.componentKey);
                     return <div key={i} style={{border:"1px solid #eef2f8",borderRadius:9,padding:"10px 12px",marginBottom:8}}>
@@ -6421,8 +6421,8 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                     </div>;
                   })}
                   <div style={{display:"flex",gap:8,marginTop:10}}>
-                    <button onClick={cxlApplyProposal} style={{flex:1,background:"#15803d",color:"#fff",border:"none",borderRadius:9,padding:"11px",fontSize:12.5,fontWeight:800,cursor:"pointer"}}>✓ Apply — system mein daal do</button>
-                    <button onClick={()=>setCxlProposal(null)} style={{background:"#f1f5f9",color:"#64748b",border:"none",borderRadius:9,padding:"11px 16px",fontSize:12.5,fontWeight:700,cursor:"pointer"}}>Nahi</button>
+                    <button onClick={cxlApplyProposal} style={{flex:1,background:"#15803d",color:"#fff",border:"none",borderRadius:9,padding:"11px",fontSize:12.5,fontWeight:800,cursor:"pointer"}}>✓ Apply and save</button>
+                    <button onClick={()=>setCxlProposal(null)} style={{background:"#f1f5f9",color:"#64748b",border:"none",borderRadius:9,padding:"11px 16px",fontSize:12.5,fontWeight:700,cursor:"pointer"}}>No</button>
                   </div>
                 </div>;
               })()}
@@ -6434,7 +6434,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                 <span style={{fontSize:14,fontWeight:800,color:"#b91c1c"}}>⛔ Cancellation Log</span>
                 <button onClick={addCancellation} className="btn btn-sm" style={{background:"#fdf1f1",color:"#b91c1c",border:"1px solid #f3c6c6"}}>+ Record Cancellation</button>
               </div>
-              <div style={{fontSize:11.5,color:"#6b7a99",marginBottom:12}}>Har component pe batao: kaun cancel hua, vendor ka kitna dooba, client se kitni penalty li, kitna refund diya — system baaki sab (cost, selling, profit) khud calculate kar dega.</div>
+              <div style={{fontSize:11.5,color:"#6b7a99",marginBottom:12}}>For each component, enter who cancelled, how much the vendor kept, the penalty charged to the client and the refund given. The system works out the rest (cost, selling, profit).</div>
               {(deal.cancellations||[]).length===0 && <div style={{textAlign:"center",color:"#a9bce0",fontSize:12.5,padding:"14px 0"}}>No cancellations. Everything is on track ✅</div>}
 
               {(deal.cancellations||[]).map(c=>{
@@ -6484,7 +6484,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
 
                   {/* STEP 3 — per-component calculator lines */}
                   {(c.lines||[]).length>0&&<div style={{marginBottom:8}}>
-                    <div style={{fontSize:10,fontWeight:800,color:"#334e82",letterSpacing:.5,textTransform:"uppercase",marginBottom:8}}>{c.scope==="full"?"2":"3"} · Har component ka hisaab</div>
+                    <div style={{fontSize:10,fontWeight:800,color:"#334e82",letterSpacing:.5,textTransform:"uppercase",marginBottom:8}}>{c.scope==="full"?"2":"3"} · Breakdown by component</div>
                     {R.lines.map(L=>(
                       <div key={L.compKind+L.compId} style={{border:"1px solid #e3eaf7",borderRadius:11,padding:"14px 15px",marginBottom:11,background:"#fff"}}>
                         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8,marginBottom:12,paddingBottom:10,borderBottom:"1px solid #eef2f8"}}>
@@ -6512,19 +6512,19 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                             <input type="number" value={L.paxCancelled} onChange={e=>updCancelLine(c.id,L.compKind,L.compId,"paxCancelled",e.target.value)} placeholder={"of "+R.paxTotal} style={{width:"100%",border:"1px solid #d4e0f5",borderRadius:8,padding:"10px",fontSize:13}}/>
                           </div>}
                           <div>
-                            <div style={{fontSize:10,color:"#b45309",letterSpacing:.6,textTransform:"uppercase",marginBottom:4,fontWeight:700}}>Vendor retained ₹ <span style={{color:"#c9b18a",fontWeight:600,textTransform:"none",letterSpacing:0}}>— vendor ne aapse jitna kaata (0 agar payment hi nahi ki)</span></div>
+                            <div style={{fontSize:10,color:"#b45309",letterSpacing:.6,textTransform:"uppercase",marginBottom:4,fontWeight:700}}>Vendor retained ₹ <span style={{color:"#c9b18a",fontWeight:600,textTransform:"none",letterSpacing:0}}>(what the vendor kept; 0 if you never paid)</span></div>
                             <input type="number" value={L.vendorRetained} onChange={e=>updCancelLine(c.id,L.compKind,L.compId,"vendorRetained",e.target.value)} placeholder="0" style={{width:"100%",border:"1px solid #f3c6c6",borderRadius:8,padding:"10px",fontSize:13}}/>
                           </div>
                           <div>
-                            <div style={{fontSize:10,color:"#6b7a99",letterSpacing:.6,textTransform:"uppercase",marginBottom:4,fontWeight:700}}>Penalty charged to client ₹ <span style={{color:"#a9b6cf",fontWeight:600,textTransform:"none",letterSpacing:0}}>— cancellation charge jo client se liya</span></div>
+                            <div style={{fontSize:10,color:"#6b7a99",letterSpacing:.6,textTransform:"uppercase",marginBottom:4,fontWeight:700}}>Penalty charged to client ₹ <span style={{color:"#a9b6cf",fontWeight:600,textTransform:"none",letterSpacing:0}}>(cancellation charge taken from the client)</span></div>
                             <input type="number" value={L.vendorPenaltyToClient} onChange={e=>updCancelLine(c.id,L.compKind,L.compId,"vendorPenaltyToClient",e.target.value)} placeholder="0" style={{width:"100%",border:"1px solid #d4e0f5",borderRadius:8,padding:"10px",fontSize:13}}/>
                           </div>
                           <div>
-                            <div style={{fontSize:10,color:"#15803d",letterSpacing:.6,textTransform:"uppercase",marginBottom:4,fontWeight:700}}>My profit ₹ <span style={{color:"#9fc8ab",fontWeight:600,textTransform:"none",letterSpacing:0}}>— apna extra profit (penalty se alag), optional</span></div>
+                            <div style={{fontSize:10,color:"#15803d",letterSpacing:.6,textTransform:"uppercase",marginBottom:4,fontWeight:700}}>My profit ₹ <span style={{color:"#9fc8ab",fontWeight:600,textTransform:"none",letterSpacing:0}}>(your extra profit, separate from the penalty; optional)</span></div>
                             <input type="number" value={L.profit} onChange={e=>updCancelLine(c.id,L.compKind,L.compId,"myProfit",e.target.value)} placeholder="0" style={{width:"100%",border:"1px solid #bbf7d0",borderRadius:8,padding:"10px",fontSize:13}}/>
                           </div>
                           <div>
-                            <div style={{fontSize:10,color:"#2563eb",letterSpacing:.6,textTransform:"uppercase",marginBottom:4,fontWeight:700}}>Client refund ₹ <span style={{color:"#9fb4e0",fontWeight:600,textTransform:"none",letterSpacing:0}}>— is component ka client ko kitna wapas</span></div>
+                            <div style={{fontSize:10,color:"#2563eb",letterSpacing:.6,textTransform:"uppercase",marginBottom:4,fontWeight:700}}>Client refund ₹ <span style={{color:"#9fb4e0",fontWeight:600,textTransform:"none",letterSpacing:0}}>(refund to the client for this component)</span></div>
                             <input type="number" value={L.refund} onChange={e=>updCancelLine(c.id,L.compKind,L.compId,"clientRefund",e.target.value)} placeholder="0" style={{width:"100%",border:"1px solid #bfdbfe",borderRadius:8,padding:"10px",fontSize:13}}/>
                           </div>
                         </div>
@@ -6541,11 +6541,11 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                   {(c.lines||[]).length>0&&<>
                   <div style={{background:"#eff4fb",border:"1px solid #d4e0f5",borderRadius:11,padding:"12px 15px",marginBottom:10}}>
                     <div style={{fontSize:10,fontWeight:800,color:"#334e82",letterSpacing:.6,textTransform:"uppercase",marginBottom:8}}>Cross-check</div>
-                    <div style={{display:"flex",justifyContent:"space-between",fontSize:12.5,padding:"3px 0",color:"#475569"}}><span>Client ne is booking mein total diya</span><b className="mono" style={{color:"#0f2350"}}>{money(R.clientPaidTotal)}</b></div>
-                    <div style={{display:"flex",justifyContent:"space-between",fontSize:12.5,padding:"3px 0",color:"#475569"}}><span>Aap total refund kar rahe ho</span><b className="mono" style={{color:"#2563eb"}}>{money(R.refund)}</b></div>
-                    <div style={{display:"flex",justifyContent:"space-between",fontSize:12.5,padding:"3px 0",color:"#475569"}}><span>Aapne rakha (penalty + profit)</span><b className="mono" style={{color:"#0f2350"}}>{money(R.totalKept)}</b></div>
-                    {R.refund>R.clientPaidTotal&&<div style={{fontSize:10.5,color:"#b45309",marginTop:6}}>⚠️ Aap refund (₹{R.refund.toLocaleString("en-IN")}) client ke diye hue (₹{R.clientPaidTotal.toLocaleString("en-IN")}) se zyada kar rahe ho — number check karo.</div>}
-                    {R.costReduction>0&&<div style={{display:"flex",justifyContent:"space-between",fontSize:11.5,padding:"7px 0 0",marginTop:7,borderTop:"1px dashed #d4e0f5",color:"#15803d"}}><span>✓ Cost bhi kam hui (cancelled logon ki, vendor loss chhod ke)</span><b className="mono">− {money(R.costReduction)}</b></div>}
+                    <div style={{display:"flex",justifyContent:"space-between",fontSize:12.5,padding:"3px 0",color:"#475569"}}><span>Total paid by the client for this booking</span><b className="mono" style={{color:"#0f2350"}}>{money(R.clientPaidTotal)}</b></div>
+                    <div style={{display:"flex",justifyContent:"space-between",fontSize:12.5,padding:"3px 0",color:"#475569"}}><span>Total you are refunding</span><b className="mono" style={{color:"#2563eb"}}>{money(R.refund)}</b></div>
+                    <div style={{display:"flex",justifyContent:"space-between",fontSize:12.5,padding:"3px 0",color:"#475569"}}><span>You keep (penalty + profit)</span><b className="mono" style={{color:"#0f2350"}}>{money(R.totalKept)}</b></div>
+                    {R.refund>R.clientPaidTotal&&<div style={{fontSize:10.5,color:"#b45309",marginTop:6}}>⚠️ Your refund (₹{R.refund.toLocaleString("en-IN")}) is more than the client paid (₹{R.clientPaidTotal.toLocaleString("en-IN")}). Check the number.</div>}
+                    {R.costReduction>0&&<div style={{display:"flex",justifyContent:"space-between",fontSize:11.5,padding:"7px 0 0",marginTop:7,borderTop:"1px dashed #d4e0f5",color:"#15803d"}}><span>✓ Cost is reduced too (for those cancelled, excluding vendor loss)</span><b className="mono">− {money(R.costReduction)}</b></div>}
                   </div>
                   <div style={{display:"flex",gap:9,flexWrap:"wrap",background:"#0d1b3e",borderRadius:11,padding:"12px 14px",marginBottom:8}}>
                     <div style={{flex:"1 1 80px"}}><div style={{fontSize:9,color:"#8fa0c8",letterSpacing:.5,textTransform:"uppercase"}}>Total Refund</div><div className="mono" style={{fontSize:14,fontWeight:800,color:"#60a5fa"}}>{money(R.refund)}</div></div>
@@ -6563,7 +6563,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                   {/* Post-cancellation repricing — fewer pax often means a higher per-head cost */}
                   {(c.lines||[]).length>0&&pending&&<div style={{border:"1px solid #f0d9a8",background:"#fffdf5",borderRadius:11,padding:"12px 13px",marginBottom:10}}>
                     <div style={{display:"flex",gap:9,alignItems:"center",flexWrap:"wrap"}}>
-                      <span style={{fontSize:11.5,fontWeight:800,color:"#8a6d1f"}}>Kya baaki logon ki cost/selling price badal gayi hai?</span>
+                      <span style={{fontSize:11.5,fontWeight:800,color:"#8a6d1f"}}>Has the cost or selling price changed for the remaining travellers?</span>
                       <div style={{display:"flex",gap:6,marginLeft:"auto"}}>
                         {[["no","No"],["yes","Yes, reprice"]].map(([v,l])=>(
                           <button key={v} onClick={()=>updCancellation(c.id,"repriceAsk",v)}
@@ -6571,7 +6571,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                         ))}
                       </div>
                     </div>
-                    <div style={{fontSize:10.5,color:"#9c8f74",marginTop:5}}>Kai baar log kam hone par per-head cost badh jaati hai — yahan naye rate daal do, system sab dobara calculate kar lega.</div>
+                    <div style={{fontSize:10.5,color:"#9c8f74",marginTop:5}}>Per-head cost can go up when fewer people travel. Enter the new rates here and the system recalculates everything.</div>
                     {c.repriceAsk==="yes"&&<div style={{marginTop:10}}>
                       {dealComponents(deal).map(comp=>{
                         const rp=(c.reprices||[]).find(r=>r.compKind===comp.compKind&&r.compId===comp.compId)||{};
@@ -6591,7 +6591,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                           <span style={{fontSize:10,color:"#9c8f74"}}>{comp.currency||"INR"}</span>
                         </div>;
                       })}
-                      <div style={{fontSize:10,color:"#9c8f74",marginTop:6}}>Khaali chhoda = koi badlaav nahi. Confirm karte hi ye rates apply honge aur audit log mein old → new record ho jayega.</div>
+                      <div style={{fontSize:10,color:"#9c8f74",marginTop:6}}>Blank = no change. These rates apply when you confirm, and the audit log records old → new.</div>
                     </div>}
                   </div>}
 
@@ -6621,7 +6621,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
             <div className="card" style={{borderColor:"#b45309"}}>
               <div style={{fontSize:15,fontWeight:800,color:"#b45309",marginBottom:6}}>💸 Forfeit Amount</div>
               <div style={{fontSize:11.5,color:"#6b7a99",marginBottom:14,lineHeight:1.6}}>
-                Jab client ne booking ka poora paisa nahi diya (jaise hotel ₹3,000 tha, ₹2,000 diya, ₹1,000 chhoot gaya) aur wo aap khud absorb kar rahe ho — us amount ko yahan daalo. Ye aapke GPM se minus ho jaayega, par selling price waisa hi rahega taaki record accurate rahe. Ledger aur reports mein saaf dikhega ki forfeit hua tha.
+                When the client did not pay in full (e.g. the hotel was ₹3,000, they paid ₹2,000 and ₹1,000 was left) and you are absorbing it, enter that amount here. It is deducted from your GPM, but the selling price stays the same so the record is accurate. The ledger and reports show clearly that it was forfeited.
               </div>
               <div style={{display:"flex",flexDirection:"column",gap:12,maxWidth:520}}>
                 <div>
@@ -6630,7 +6630,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
                 </div>
                 <div>
                   <div style={{fontSize:10,color:"#6b7a99",letterSpacing:.6,textTransform:"uppercase",fontWeight:800,marginBottom:4}}>Reason / Note</div>
-                  <input value={deal.forfeitNote||""} onChange={e=>upd("forfeitNote",e.target.value)} placeholder="Client hotel ka ₹1000 nahi diya, hum ne cover kiya…" style={{width:"100%",border:"1px solid #d4e0f5",borderRadius:8,padding:"11px",fontSize:12.5}}/>
+                  <input value={deal.forfeitNote||""} onChange={e=>upd("forfeitNote",e.target.value)} placeholder="Client did not pay ₹1000 of the hotel, we covered it…" style={{width:"100%",border:"1px solid #d4e0f5",borderRadius:8,padding:"11px",fontSize:12.5}}/>
                 </div>
               </div>
               {Number(deal.forfeitAmount)>0&&(()=>{
@@ -6707,9 +6707,9 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:4}}>
                 <span style={{fontSize:14,fontWeight:800,color:"#334e82"}}>🕓 Activity Log <span style={{fontSize:11,fontWeight:700,color:"#94a3b8"}}>({(deal.auditLog||[]).length})</span></span>
               </div>
-              <div style={{fontSize:11.5,color:"#6b7a99",marginBottom:12}}>Har badlaav ka record — kisne kiya, kab kiya, kya badla (purana → naya).</div>
+              <div style={{fontSize:11.5,color:"#6b7a99",marginBottom:12}}>A record of every change: who, when and what (old → new).</div>
               {(deal.auditLog||[]).length===0
-                ? <div style={{textAlign:"center",color:"#a9bce0",fontSize:12.5,padding:"14px 0"}}>Abhi koi record nahi. Cancellation, repricing aur stage changes yahan automatically aayenge.</div>
+                ? <div style={{textAlign:"center",color:"#a9bce0",fontSize:12.5,padding:"14px 0"}}>No records yet. Cancellations, repricing and stage changes appear here automatically.</div>
                 : <div style={{maxHeight:340,overflowY:"auto"}}>
                     {[...(deal.auditLog||[])].reverse().map(a=>{
                       const dt=new Date(a.ts);
