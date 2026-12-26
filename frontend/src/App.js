@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { splitDays, dateHeading, joinLines } from "./v2/days";
 import Login from "./Login";
 
 // ─── TOAST NOTIFICATIONS ──────────────────────────────────────────────────────
@@ -3920,7 +3921,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
     const showH=propFlights!=="only";
     const sell=propSell();
     const totalPax=(Number(deal.adults)||0)+(Number(deal.children)||0);
-    const _parseDaysEarly=(text)=>{const raw=(text||"").split(/\n+/).map(x=>x.trim()).filter(Boolean);const dayHdr=/^(?:day[\s-]*\d+|\d+(?:st|nd|rd|th)?\s+day)\b/i;const firstHdr=raw.findIndex(l=>dayHdr.test(l));if(firstHdr<0)return raw;const out=[];let cur=null;raw.slice(firstHdr).forEach(l=>{if(dayHdr.test(l)){if(cur!==null)out.push(cur);cur=l;}else{cur=cur===null?l:cur+" "+l;}});if(cur!==null)out.push(cur);return out;};
+    const _parseDaysEarly=splitDays;
     const _autoDayLines=(deal.landVendors||[]).filter(l=>l.itinerary).map(l=>_parseDaysEarly(l.itinerary)).reduce((a,b)=>a.concat(b),[]);
     const allDayLines=(propDays&&propDays.length)?propDays.filter(d=>String(d||"").trim()):_autoDayLines;
     const dayIcon=(t)=>{const s=(t||"").toLowerCase();
@@ -4189,21 +4190,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
         </div>
       </div>`).join("") : "";
 
-    const parseDays=(text)=>{
-      const raw=(text||"").split(/\n+/).map(x=>x.trim()).filter(Boolean);
-      // Detect explicit day headers like "Day 1", "Day-2", "1st Day", "Day 1:"
-      const dayHdr=/^(?:day[\s-]*\d+|\d+(?:st|nd|rd|th)?\s+day)\b/i;
-      const firstHdr=raw.findIndex(l=>dayHdr.test(l));
-      if(firstHdr<0) return raw; // no headers → each line = a point (legacy)
-      const out=[]; let cur=null;
-      // Skip intro lines before the first real day header (e.g. "Day Wise Itinerary")
-      raw.slice(firstHdr).forEach(l=>{
-        if(dayHdr.test(l)){ if(cur!==null) out.push(cur); cur=l; }
-        else { cur = cur===null ? l : cur+"\n"+l; }
-      });
-      if(cur!==null) out.push(cur);
-      return out;
-    };
+    const parseDays=splitDays;
     const landBlocks = showH ? (function(){
       const srcs=[(propDays&&propDays.length)?{__days:allDayLines}:null].filter(Boolean).concat((propDays&&propDays.length)?[]:(deal.landVendors||[]).filter(l=>l.itinerary));
       const allDays=srcs.map(l=>l.__days?l.__days:parseDays(l.itinerary)).reduce((a,b)=>a.concat(b),[]);
@@ -4232,10 +4219,12 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
         const m=head.match(/^((?:day[\s-]*\d+|\d+(?:st|nd|rd|th)?\s+day)[:\-\s]*)(.*)$/i);
         let rest=m?m[2]:head;
         // pull out "(Mon 15th June)" style date chip
-        let chip=""; const dm=rest.match(/^\s*\(([^)]{3,30})\)\s*[:\-–]?\s*(.*)$/);
+        let chip=""; const dh=m?null:dateHeading(head); if(dh){chip=dh.date;rest=dh.rest;}
+        const dm=!dh&&rest.match(/^\s*\(([^)]{3,30})\)\s*[:\-–]?\s*(.*)$/);
         if(dm){chip=dm[1]; rest=dm[2]||rest;}
         // title = part before first " - " or first sentence-ish colon
-        let title=rest, body=lines.slice(1).join(" ");
+        let title=rest, body=joinLines(lines.slice(1));
+        if(!title&&lines.length>1){title=lines[1];body=joinLines(lines.slice(2));}
         const tSplit=rest.split(/\s[-–—]\s|:\s/);
         if(tSplit.length>1 && tSplit[0].length<70){ title=tSplit[0]; body=(rest.slice(title.length).replace(/^[\s:\-–—]+/,"")+" "+body).trim(); }
         return `

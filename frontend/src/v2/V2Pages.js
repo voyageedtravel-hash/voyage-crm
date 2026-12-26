@@ -14,6 +14,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback, Suspense, lazy } from 'react';
 import { jdOn, paxTotal, hasGroupRates, withAverage, servicePax, serviceGroupNames, groupsFor, splitDeal, sumPax, paxText, groupPax, groupErrors, tripSpan, fmtDate, dayNo, JD_KINDS } from './jd';
+import { splitDays, introText, dateHeading, dayNumbers, joinLines } from './days';
 import { JDQuestion, JDPanel } from './JoiningDirect';
 
 // Lazy-load the 3D globe (~400 kB of three.js) so it never blocks the
@@ -3893,26 +3894,13 @@ function buildProposalHTMLV2(deal, opts) {
       .sort((a, b) => (a.checkIn || '').localeCompare(b.checkIn || ''));
   })();
 
-  const dayHdr = /^[\s#*>_-]*(?:day[\s-]*\d+|\d+(?:st|nd|rd|th)?\s+day)\b/i;
-  const parseDaysV2 = (text) => {
-    const raw = (text || '').split(/\n+/).map((x) => x.trim().replace(/^[#*>_\s-]+/, '').replace(/\*\*/g, '')).filter(Boolean);
-    const firstHdr = raw.findIndex((l) => dayHdr.test(l));
-    if (firstHdr < 0) return raw.length > 15 ? [] : raw; // safety: if no day headers found and text is huge, return empty rather than 72 "days"
-    const out = []; let cur = null;
-    raw.slice(firstHdr).forEach((l) => {
-      if (dayHdr.test(l)) { if (cur !== null) out.push(cur); cur = l; }
-      else { cur = cur === null ? l : cur + '\n' + l; }
-    });
-    if (cur !== null) out.push(cur);
-    return out;
-  };
   // AI itinerary is the PRIMARY source when it exists — it was explicitly
   // generated/approved by the ops team, so it takes precedence over raw
   // vendor itinerary notes. Vendor notes are the fallback for deals where
   // the AI tool hasn't been used yet.
-  const landDayLines = (deal.landVendors || []).filter((l) => l.itinerary).map((l) => parseDaysV2(l.itinerary)).reduce((a, b) => a.concat(b), []);
+  const landDayLines = (deal.landVendors || []).filter((l) => l.itinerary).map((l) => splitDays(l.itinerary)).reduce((a, b) => a.concat(b), []);
   const aiItineraryRaw = deal.aiItineraryText || '';
-  const aiDayLines = aiItineraryRaw ? parseDaysV2(aiItineraryRaw) : [];
+  const aiDayLines = aiItineraryRaw ? splitDays(aiItineraryRaw) : [];
   // Priority order: user-edited days from Proposal Builder > AI-generated
   // itinerary > raw vendor itinerary notes. Editing days in the builder is
   // an explicit override — those saved lines should win over anything
@@ -3920,15 +3908,13 @@ function buildProposalHTMLV2(deal, opts) {
   const editedDayLines = (o.days && Array.isArray(o.days)) ? o.days.map((x) => String(x || '').trim()).filter(Boolean) : [];
   const allDayLines = editedDayLines.length ? editedDayLines : (aiDayLines.length ? aiDayLines : landDayLines);
   // The AI itinerary text also has an opening welcome note before "Day 1" —
-  // parseDaysV2 drops everything before the first day header, so pull that
+  // splitDays drops everything before the first day header, so pull that
   // intro paragraph out separately to show as a warm note above the days.
-  const aiIntroText = (() => {
-    if (!aiItineraryRaw) return '';
-    const raw = aiItineraryRaw.split(/\n+/).map((x) => x.trim().replace(/^[#*>_\s-]+/, '').replace(/\*\*/g, '')).filter(Boolean);
-    const firstHdr = raw.findIndex((l) => dayHdr.test(l));
-    if (firstHdr <= 0) return '';
-    return raw.slice(0, firstHdr).filter((l) => !/^[-*_]{3,}$/.test(l)).join(' ');
-  })();
+  const aiIntroText = introText(aiItineraryRaw);
+
+
+  const tripStartDay = Math.min(...[...(deal.hotelVendors || []).map((h) => dayNo(h.checkIn)), jdOn(deal) ? tripSpan(deal.jd).start : null, dayNo(deal.travelDates)].filter((x) => x != null));
+  const dayNums = dayNumbers(allDayLines, Number.isFinite(tripStartDay) ? tripStartDay : Math.round(Date.now() / 86400000));
 
   const dayIconV2 = (t) => {
     const s = (t || '').toLowerCase();
@@ -3963,7 +3949,7 @@ function buildProposalHTMLV2(deal, opts) {
   </div>`;
 
   const timelineHTML = allDayLines.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;background:#fff;border:1px solid #e3eaf7;border-radius:14px;padding:14px 16px;margin-bottom:16px">
-    ${allDayLines.map((d, i) => `<div style="text-align:center;min-width:50px"><div style="font-size:19px">${dayIconV2(d)}</div><div style="font-size:8.5px;color:#7d8bab;font-weight:800;letter-spacing:.5px">DAY ${i + 1}</div></div>`).join('<div style="color:#c9961a;font-weight:800">›</div>')}
+    ${allDayLines.map((d, i) => `<div style="text-align:center;min-width:50px"><div style="font-size:19px">${dayIconV2(d)}</div><div style="font-size:8.5px;color:#7d8bab;font-weight:800;letter-spacing:.5px">DAY ${dayNums[i].n}</div></div>`).join('<div style="color:#c9961a;font-weight:800">›</div>')}
   </div>` : '';
 
   const totRec = sumBy(deal.clientPayments, 'amount');
@@ -4242,7 +4228,7 @@ function buildProposalHTMLV2(deal, opts) {
     const _hp = (x) => { const t = Date.parse(x); return isNaN(t) ? null : t; };
     const _hn = (deal.hotelVendors || []).map((h) => ({ h, ci: _hp(h.checkIn), co: _hp(h.checkOut) })).filter((x) => x.ci !== null && x.co !== null && x.co > x.ci);
     const _t0 = _hn.length ? Math.min.apply(null, _hn.map((x) => x.ci)) : null;
-    const overnightFor = (i) => { if (_t0 === null) return null; const t = _t0 + i * 86400000; const f = _hn.find((x) => t >= x.ci && t < x.co); return f ? f.h : null; };
+    const overnightFor = (i) => { if (_t0 === null) return null; const t = dayNums[i].day != null ? dayNums[i].day * 86400000 : _t0 + i * 86400000; const f = _hn.find((x) => t >= x.ci && t < x.co); return f ? f.h : null; };
     // Detects meals ONLY when they're genuinely included. Negation phrases like
     // "lunch on own account", "dinner at own cost", "not included", "excluding
     // lunch", "no lunch provided" must NOT show a Lunch/Dinner chip — earlier
@@ -4279,8 +4265,10 @@ function buildProposalHTMLV2(deal, opts) {
       const m = head.match(/^((?:day[\s-]*\d+|\d+(?:st|nd|rd|th)?\s+day)[:\-\s]*)(.*)$/i);
       let rest = m ? m[2] : head;
       let chip = '';
+      const dh = m ? null : dateHeading(head);
+      if (dh) { chip = dh.date; rest = dh.rest; }
       // "(Sun 3 Mar)" style date in parens after the day header
-      const dm = rest.match(/^\s*\(([^)]{3,30})\)\s*[:\-–]?\s*(.*)$/);
+      const dm = !dh && rest.match(/^\s*\(([^)]{3,30})\)\s*[:\-–]?\s*(.*)$/);
       if (dm) { chip = dm[1]; rest = dm[2] || rest; }
       // Also handle AI's "— Monday, 25 Aug 2026" style: pull the date OUT into
       // the chip and let the actual activity (from next line or later text)
@@ -4290,12 +4278,12 @@ function buildProposalHTMLV2(deal, opts) {
       const dateRe = /(?:^|\s)[-–—]?\s*((?:mon|tue|wed|thu|fri|sat|sun)[a-z]*day)?,?\s*\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{4}\s*[-–—]?/i;
       const dateMatch = rest.match(dateRe);
       if (dateMatch && !chip) { chip = dateMatch[0].replace(/^[\s\-–—]+|[\s\-–—]+$/g, ''); rest = rest.replace(dateRe, ' ').replace(/^\s*[-–—:]+\s*/, '').trim(); }
-      let title = rest, body = lines.slice(1).join(' ');
+      let title = rest, body = joinLines(lines.slice(1));
       // If after stripping the date, the head line is now empty or just symbols,
       // promote the FIRST non-header body line to be the title
       if (!title.replace(/[-–—:\s]/g, '')) {
         const bodyLines = lines.slice(1).filter((l) => l.trim() && !dateRe.test(l));
-        if (bodyLines.length) { title = bodyLines[0].replace(/^[-*•\s]+/, '').slice(0, 90); body = bodyLines.slice(1).join(' '); }
+        if (bodyLines.length) { title = bodyLines[0].replace(/^[-*•\s]+/, '').slice(0, 90); body = joinLines(bodyLines.slice(1)); }
       }
       const tSplit = title.split(/\s[-–—]\s|:\s/);
       if (tSplit.length > 1 && tSplit[0].length < 70) {
@@ -4318,7 +4306,7 @@ function buildProposalHTMLV2(deal, opts) {
       <div style="display:flex;gap:0;position:relative">
         <div style="width:66px;display:flex;flex-direction:column;align-items:center;flex-shrink:0">
           <div style="width:46px;height:46px;border-radius:50%;background:linear-gradient(135deg,#c9961a,#f0c842);box-shadow:0 3px 10px rgba(201,150,26,.35);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#0d1b3e;font-weight:800;z-index:1">
-            <div style="font-size:7.5px;letter-spacing:1px">DAY</div><div style="font-size:17px;line-height:1">${i + 1}</div>
+            <div style="font-size:7.5px;letter-spacing:1px">DAY</div><div style="font-size:17px;line-height:1">${dayNums[i].n}</div>
           </div>
           ${i < N - 1 ? `<div style="flex:1;width:2px;background:linear-gradient(#e8d9a8,#f3ecd2);margin:4px 0"></div>` : ''}
         </div>
@@ -5264,7 +5252,7 @@ function buildVouchersHTMLV2(deal, opts) {
           <tr><td style="padding:8px 0;color:#6b7a99">DESTINATION</td><td style="padding:8px 0;font-weight:700;color:#0d1b3e">${escHtml(destination(deal) || '—')}</td></tr>
           <tr><td style="padding:8px 0;color:#6b7a99">GUESTS</td><td style="padding:8px 0;font-weight:700;color:#0d1b3e">${paxOn(l, 'land')}</td></tr>
         </table>
-        ${l.itinerary ? `<div style="border-top:1px dashed #e3eaf7;padding-top:12px"><div style="font-size:9px;letter-spacing:2px;color:#c9961a;font-weight:800;margin-bottom:8px">SERVICES INCLUDED</div><div style="font-size:12.5px;line-height:2;color:#33415e;white-space:pre-line">${escHtml(l.itinerary).replace(/^(Day\s*\d+)/gim, '<b style="color:#c9961a">$1</b>')}</div></div>` : ''}
+        ${l.itinerary ? `<div style="border-top:1px dashed #e3eaf7;padding-top:12px"><div style="font-size:9px;letter-spacing:2px;color:#c9961a;font-weight:800;margin-bottom:8px">SERVICES INCLUDED</div><div style="font-size:12.5px;line-height:2;color:#33415e;white-space:pre-line">${escHtml(l.itinerary).split('\n').map((x) => { const h = /^\s*[-•*]/.test(x) ? null : dateHeading(x); return h ? `<b style="color:#c9961a">${x}</b>` : x.replace(/^(\s*Day\s*\d+)/i, '<b style="color:#c9961a">$1</b>'); }).join('\n')}</div></div>` : ''}
         ${l.vendorTC ? `<div style="border-top:1px dashed #e3eaf7;margin-top:12px;padding-top:12px"><div style="font-size:9px;letter-spacing:2px;color:#c9961a;font-weight:800;margin-bottom:6px">VENDOR TERMS &amp; CONDITIONS</div><div style="font-size:11px;line-height:1.7;color:#5a6b8c;white-space:pre-line">${escHtml(l.vendorTC)}</div></div>` : ''}
         ${l.meetingPoints ? `<div style="border-top:1px dashed #e3eaf7;margin-top:12px;padding-top:12px"><div style="font-size:9px;letter-spacing:2px;color:#c9961a;font-weight:800;margin-bottom:6px">MEETING POINTS</div><div style="font-size:11.5px;line-height:1.7;color:#33415e;white-space:pre-line">${escHtml(l.meetingPoints)}</div></div>` : ''}
         ${l.emergencyContact ? `<div style="border-top:1px dashed #e3eaf7;margin-top:12px;padding-top:12px"><div style="font-size:9px;letter-spacing:2px;color:#c9961a;font-weight:800;margin-bottom:6px">EMERGENCY CONTACT</div><div style="font-size:12px;color:#0d1b3e;font-weight:600">${escHtml(l.emergencyContact)}</div></div>` : ''}
@@ -7411,17 +7399,8 @@ function ProposalBuilderModal({ deal: initialDeal, allLeads, onClose, onDealUpda
     w.document.close();
   };
 
-  const loadPropDays = () => {
-    const dayHdr = /^[\s#*>_-]*(?:day[\s-]*\d+|\d+(?:st|nd|rd|th)?\s+day)\b/i;
-    const src = deal.aiItineraryText || (deal.landVendors || []).map((l) => l.itinerary || '').filter(Boolean).join('\n');
-    const lines = src.split(/\n+/).map((x) => x.trim()).filter(Boolean);
-    const firstHdr = lines.findIndex((l) => dayHdr.test(l));
-    if (firstHdr < 0) { setPropDays(['']); return; }
-    const days = []; let cur = null;
-    lines.slice(firstHdr).forEach((l) => { if (dayHdr.test(l)) { if (cur !== null) days.push(cur); cur = l; } else { cur = cur === null ? l : cur + '\n' + l; } });
-    if (cur !== null) days.push(cur);
-    setPropDays(days.length ? days : ['']);
-  };
+  const autoDays = deal.aiItineraryText ? splitDays(deal.aiItineraryText) : (deal.landVendors || []).flatMap((l) => splitDays(l.itinerary));
+  const loadPropDays = () => setPropDays(autoDays.length ? autoDays : ['']);
 
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewFindings, setReviewFindings] = useState(null);
@@ -7629,6 +7608,11 @@ No preamble, no markdown, just JSON.`,
         )}
 
         <div style={{ fontSize: 11, fontWeight: 700, color: '#5a6b8c', letterSpacing: .5, marginBottom: 6 }}>ITINERARY (DAY-WISE)</div>
+        {!propDays && (
+          <div style={{ fontSize: 11.5, marginBottom: 6, color: autoDays.length ? '#15803d' : '#b45309', fontWeight: 600 }}>
+            {autoDays.length ? `${autoDays.length} day${autoDays.length > 1 ? 's' : ''} found. They will print in the proposal.` : 'No itinerary found. Add it in the Land Package, or type it below.'}
+          </div>
+        )}
         {!propDays && (
           <button onClick={loadPropDays} style={{ width: '100%', background: '#f4f7fc', border: '1px dashed #c2d2ee', borderRadius: 10, padding: 11, cursor: 'pointer', fontSize: 12, fontWeight: 700, color: '#334e82', marginBottom: 14 }}>✏️ Edit itinerary day-wise before generating</button>
         )}
