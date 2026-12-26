@@ -13,7 +13,7 @@
  */
 
 import React, { useState, useEffect, useMemo, useCallback, Suspense, lazy } from 'react';
-import { jdOn, servicePax, serviceGroupNames, groupsFor, splitDeal, sumPax, paxText, groupPax, groupErrors, tripSpan, fmtDate, dayNo, JD_KINDS } from './jd';
+import { jdOn, paxTotal, hasGroupRates, withAverage, servicePax, serviceGroupNames, groupsFor, splitDeal, sumPax, paxText, groupPax, groupErrors, tripSpan, fmtDate, dayNo, JD_KINDS } from './jd';
 import { JDQuestion, JDPanel } from './JoiningDirect';
 
 // Lazy-load the 3D globe (~400 kB of three.js) so it never blocks the
@@ -313,9 +313,7 @@ const _paxCountsFor = (v, d, kind) => {
 };
 
 const _paxTotal = (v, d, side /* 'C' or 'S' */) => {
-  if (!v || !v.paxPricing || !v.paxRates) return 0;
-  const counts = _paxCountsFor(v, d);
-  return PAX_RATE_TYPES.reduce((s, [k]) => s + (Number(v.paxRates[k + side]) || 0) * counts[k], 0);
+  return paxTotal(v, d, side);
 };
 
 const _roomTotal = (v, side /* 'cost' or 'sell' */) => {
@@ -356,9 +354,11 @@ const jdPatch = (d, jd) => {
     const list = (d[key] || []).map((v) => {
       const x = { ...v, _jdKind: kind };
       const c = _paxTotal(x, next, 'C'), sl = _paxTotal(x, next, 'S');
-      if (!v.paxPricing || (!c && !sl) || (n(v.costPrice) === c && n(v.sellingPrice) === sl)) return v;
+      if (!v.paxPricing || (!c && !sl)) return v;
+      const paxRates = withAverage(x, next, kind);
+      if (n(v.costPrice) === c && n(v.sellingPrice) === sl && JSON.stringify(paxRates) === JSON.stringify(v.paxRates)) return v;
       changed = true;
-      return { ...v, costPrice: c, sellingPrice: sl };
+      return { ...v, costPrice: c, sellingPrice: sl, paxRates };
     });
     if (changed) patch[key] = list;
   });
@@ -3334,8 +3334,12 @@ function PaxRatesFields({ form, setForm, deal, jdKind, jdVendor }) {
   const draft = jdVendor || form;
   const counts = _paxCountsFor(draft, deal, jdKind);
   const jdNames = jdOn(deal) ? serviceGroupNames(draft, deal, jdKind) : null;
-  const totalCost = PAX_RATE_TYPES.reduce((s, [k]) => s + (Number(rates[k + 'C']) || 0) * counts[k], 0);
-  const totalSell = PAX_RATE_TYPES.reduce((s, [k]) => s + (Number(rates[k + 'S']) || 0) * counts[k], 0);
+  // On a Joining Direct deal each group can have its own rate in this one entry.
+  const priced = { ...draft, paxPricing: !!form.paxPricing, paxRates: rates };
+  const jdGroups = jdNames ? deal.jd.groups.filter((g) => groupsFor(draft, deal, jdKind).ids.includes(g.id)) : [];
+  const byGroup = hasGroupRates(priced, deal);
+  const totalCost = paxTotal(priced, deal, 'C', jdKind);
+  const totalSell = paxTotal(priced, deal, 'S', jdKind);
 
   // When per-pax pricing is on, keep the vendor's TOTAL costPrice/sellingPrice
   // in sync with (per-pax rate × pax count). Otherwise the vendor's cost never
@@ -3349,6 +3353,15 @@ function PaxRatesFields({ form, setForm, deal, jdKind, jdVendor }) {
   }, [form.paxPricing, totalCost, totalSell]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setRate = (key, val) => setForm((f) => ({ ...f, paxRates: { ...(f.paxRates || {}), [key]: val } }));
+  const saveGroupRates = (next) => setForm((f) => ({ ...f, paxRates: withAverage({ ...draft, paxPricing: true, paxRates: { ...(f.paxRates || {}), byGroup: next } }, deal, jdKind) }));
+  const setGroupRate = (gid, key, val) => saveGroupRates({ ...(rates.byGroup || {}), [gid]: { ...((rates.byGroup || {})[gid] || {}), [key]: val } });
+  const toggleByGroup = (on) => {
+    if (!on) { setForm((f) => { const r = { ...(f.paxRates || {}) }; delete r.byGroup; return { ...f, paxRates: r }; }); return; }
+    const { byGroup: old, ...plain } = rates; // start every group from the rate already typed
+    saveGroupRates(Object.fromEntries(deal.jd.groups.map((g) => [g.id, { ...plain }])));
+  };
+  const rateHead = { fontSize: 10, fontWeight: 700, color: '#9aa7c4', letterSpacing: 0.5, textAlign: 'center' };
+  const rateInput = { ...inputStyle, padding: '6px 8px', fontSize: 12 };
   return (
     <div style={{ background: '#f9fafc', borderRadius: 10, padding: 12 }}>
       <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#33446b', cursor: 'pointer', marginBottom: form.paxPricing ? 10 : 0 }}>
@@ -3356,13 +3369,48 @@ function PaxRatesFields({ form, setForm, deal, jdKind, jdVendor }) {
           type="checkbox"
           checked={!!form.paxPricing}
           onChange={(e) => setForm((f) => ({ ...f, paxPricing: e.target.checked }))}
+          style={{ width: 'auto', flex: '0 0 auto' }}
         />
         Use per-traveller rates (auto-fills total cost/sell above)
       </label>
       {jdNames && <div style={{ fontSize: 11, color: '#334e82', margin: '6px 0' }}>Joining Direct: this service is for <b>{jdNames.join(', ')}</b>. To change that, save and pick the group in the Joining Direct panel.</div>}
+      {form.paxPricing && (jdGroups.length > 1 || byGroup) && (
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 700, color: '#0d1b3e', cursor: 'pointer', margin: '8px 0 10px' }}>
+          <input type="checkbox" checked={byGroup} onChange={(e) => toggleByGroup(e.target.checked)} style={{ width: 'auto', flex: '0 0 auto' }} />
+          Different rate for each group
+        </label>
+      )}
+      {form.paxPricing && byGroup && (
+        <div style={{ display: 'grid', gap: 10 }}>
+          {jdGroups.map((g) => {
+            const gr = (rates.byGroup || {})[g.id] || {};
+            const cnt = { adult: Number(g.adults) || 0, child: Number(g.children) || 0, infant: Number(g.infants) || 0 };
+            const sum = (side) => PAX_RATE_TYPES.reduce((s, [k]) => s + (Number(gr[k + side]) || 0) * cnt[k], 0);
+            return (
+              <div key={g.id} style={{ background: '#fff', border: '1px solid #e3eaf7', borderRadius: 8, padding: 10 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 800, color: '#0d1b3e' }}>{g.name} <span style={{ fontWeight: 500, color: '#5a6b8c' }}>({paxText(g)}, {fmtDate(g.joinDate)} to {fmtDate(g.leaveDate)})</span></div>
+                <div style={{ display: 'grid', gridTemplateColumns: '60px 1fr 1fr 40px', gap: 8, alignItems: 'center', marginTop: 8 }}>
+                  <div /><div style={rateHead}>COST PER PERSON</div><div style={rateHead}>SELL PER PERSON</div><div style={rateHead}>COUNT</div>
+                  {PAX_RATE_TYPES.filter(([k]) => cnt[k] > 0).map(([k, label]) => (
+                    <React.Fragment key={k}>
+                      <div style={{ fontSize: 12, color: '#33446b' }}>{label}</div>
+                      <input type="number" aria-label={`${g.name} ${label} cost`} value={gr[k + 'C'] || ''} onChange={(e) => setGroupRate(g.id, k + 'C', e.target.value)} placeholder="0" style={rateInput} />
+                      <input type="number" aria-label={`${g.name} ${label} sell`} value={gr[k + 'S'] || ''} onChange={(e) => setGroupRate(g.id, k + 'S', e.target.value)} placeholder="0" style={rateInput} />
+                      <div style={{ fontSize: 11.5, color: '#7d8bab', textAlign: 'center', fontWeight: 700 }}>× {cnt[k]}</div>
+                    </React.Fragment>
+                  ))}
+                </div>
+                <div style={{ fontSize: 11, color: '#5a6b8c', marginTop: 8, display: 'flex', justifyContent: 'space-between' }}>
+                  <span>{g.name} cost: <b>{form.currency || ''} {sum('C').toLocaleString('en-IN')}</b></span><span>Sell: <b>{form.currency || ''} {sum('S').toLocaleString('en-IN')}</b></span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
       {form.paxPricing && (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr 1fr 60px', gap: 10, alignItems: 'center' }}>
+          {!byGroup && <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr 1fr 60px', gap: 10, alignItems: 'center' }}>
             <div />
             <div style={{ fontSize: 10, fontWeight: 700, color: '#9aa7c4', letterSpacing: 0.5, textAlign: 'center' }}>PER-PAX COST</div>
             <div style={{ fontSize: 10, fontWeight: 700, color: '#9aa7c4', letterSpacing: 0.5, textAlign: 'center' }}>PER-PAX SELL</div>
@@ -3375,7 +3423,7 @@ function PaxRatesFields({ form, setForm, deal, jdKind, jdVendor }) {
                 <div style={{ fontSize: 11.5, color: '#7d8bab', textAlign: 'center', fontWeight: 700 }}>× {counts[key]}</div>
               </React.Fragment>
             ))}
-          </div>
+          </div>}
           <div style={{ fontSize: 11, color: '#0d1b3e', marginTop: 10, padding: '8px 10px', background: '#eef7ee', borderRadius: 6, fontWeight: 700, display: 'flex', justifyContent: 'space-between' }}>
             <span>Auto-total → Cost: {totalCost.toLocaleString('en-IN')}</span>
             <span>Sell: {totalSell.toLocaleString('en-IN')}</span>
@@ -10141,7 +10189,7 @@ function AddCancellationModal({ deal, onClose, onSaved }) {
     const sellINRVal = toINR(sellSum, comp.currency, comp.exchangeRate);
     updateLine(line.id, 'vendorRetained', String(costINRVal));
     updateLine(line.id, 'clientRefund', String(sellINRVal));
-    window.veToast && window.veToast(`Suggested from ${travellers.length} traveller rate${travellers.length !== 1 ? 's' : ''} — review before saving`, 'info');
+    window.veToast && window.veToast(`Suggested from ${travellers.length} traveller rate${travellers.length !== 1 ? 's' : ''}${hasGroupRates(comp, deal) ? ' (average of the group rates, please correct for the right group)' : ''} — review before saving`, 'info');
   };
 
   // Exact same formula as V1's cancelCompute(): what we keep from the

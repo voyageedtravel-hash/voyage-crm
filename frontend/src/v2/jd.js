@@ -232,6 +232,41 @@ export function serviceGroupNames(v, deal, kindHint) {
   return deal.jd.groups.filter((g) => ids.includes(g.id)).map((g) => g.name);
 }
 
+/* ── per-traveller rates, optionally different for each group ──
+ * paxRates = { adultC, adultS, childC, ... }            one rate for everyone
+ *          + { byGroup: { [groupId]: { adultC, ... } } } a rate per group
+ * With byGroup, the plain adultC/adultS... hold the weighted average, so code
+ * that knows nothing about groups still reaches the right total. */
+const RATE_KEYS = [['adults', 'adult'], ['children', 'child'], ['infants', 'infant']];
+export const hasGroupRates = (v, deal) => !!(jdOn(deal) && v && v.paxPricing && v.paxRates && v.paxRates.byGroup);
+const rateOf = (v, deal, g, key) => num((hasGroupRates(v, deal) ? (v.paxRates.byGroup[g.id] || {}) : (v.paxRates || {}))[key]);
+
+/** Total of a per-traveller service in its own currency. side: 'C' or 'S'. */
+export function paxTotal(v, deal, side, kindHint) {
+  if (!v || !v.paxPricing || !v.paxRates) return 0;
+  if (!hasGroupRates(v, deal)) {
+    const p = servicePax(v, deal || {}, kindHint);
+    return RATE_KEYS.reduce((s, [k, r]) => s + num(v.paxRates[r + side]) * p[k], 0);
+  }
+  const { ids } = groupsFor(v, deal, kindHint);
+  const t = deal.jd.groups.filter((g) => ids.includes(g.id))
+    .reduce((s, g) => s + RATE_KEYS.reduce((a, [k, r]) => a + num(g[k]) * rateOf(v, deal, g, r + side), 0), 0);
+  return Math.round(t * 100) / 100;
+}
+
+/** paxRates with the plain rates refreshed to the average of the group rates. */
+export function withAverage(v, deal, kindHint) {
+  if (!hasGroupRates(v, deal)) return v.paxRates || {};
+  const { ids } = groupsFor(v, deal, kindHint);
+  const gs = deal.jd.groups.filter((g) => ids.includes(g.id));
+  const out = { ...v.paxRates };
+  RATE_KEYS.forEach(([k, r]) => ['C', 'S'].forEach((side) => {
+    const count = gs.reduce((s, g) => s + num(g[k]), 0);
+    out[r + side] = count ? Math.round((gs.reduce((s, g) => s + num(g[k]) * rateOf(v, deal, g, r + side), 0) / count) * 1e6) / 1e6 : 0;
+  }));
+  return out;
+}
+
 /* ── money ── */
 // Whole rupees that add up to exactly round(total).
 export function shareOut(total, weights) {
@@ -247,11 +282,14 @@ export function shareOut(total, weights) {
   return out;
 }
 
-const RATE = [['adults', 'adult'], ['children', 'child'], ['infants', 'infant']];
+const RATE = RATE_KEYS;
 
 /** Weight of every group x traveller-type in one service's price. */
 function weightsFor(v, kind, deal, side) {
   const { ids } = groupsFor(v, deal, kind);
+  if (hasGroupRates(v, deal)) {
+    return deal.jd.groups.map((g) => (ids.includes(g.id) ? RATE.map(([k, r]) => num(g[k]) * rateOf(v, deal, g, r + side)) : [0, 0, 0]));
+  }
   const rates = v.paxPricing && v.paxRates ? RATE.map(([, r]) => num(v.paxRates[r + side])) : null;
   const perPax = rates && rates.some((r) => r > 0);
   const share = perPax ? rates : shareOf(kind);
@@ -325,6 +363,12 @@ export function checkDeal(deal) {
   const using = (g, kinds) => JD_KINDS.filter(([, k]) => kinds.includes(k))
     .flatMap(([key, kind]) => (deal[key] || []).filter((v) => groupsFor(v, deal, kind).ids.includes(g.id)).map((v) => ({ v, kind })));
   const labelOf = (v) => v.hotelName || v.shipName || v.name || v.label || 'Service';
+  JD_KINDS.forEach(([key, kind]) => (deal[key] || []).filter((v) => hasGroupRates(v, deal)).forEach((v) => {
+    const { ids } = groupsFor(v, deal, kind);
+    groups.filter((g) => ids.includes(g.id)).forEach((g) => RATE_KEYS.forEach(([k, r]) => {
+      if (num(g[k]) && !(rateOf(v, deal, g, r + 'C') && rateOf(v, deal, g, r + 'S'))) warn(`${labelOf(v)}: ${g.name} has no ${r} cost or selling rate.`);
+    }));
+  }));
 
   JD_KINDS.forEach(([key, kind, , label]) => (deal[key] || []).forEach((v) => {
     if (groupsFor(v, deal, kind).unsure) warn(`${label} "${labelOf(v)}" does not match any group by date, so it is applied to everyone. Choose the right group below.`);

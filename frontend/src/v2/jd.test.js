@@ -1,4 +1,4 @@
-import { splitDeal, checkDeal, groupsFor, servicePax, shareOut, jdPaxCount, scenarioOf, dayNo, tripSpan } from './jd';
+import { paxTotal, withAverage, splitDeal, checkDeal, groupsFor, servicePax, shareOut, jdPaxCount, scenarioOf, dayNo, tripSpan } from './jd';
 
 const val = (v, side) => {
   if (v.paxPricing) { const p = servicePax(v, val.deal); return p.adults * (v.paxRates['adult' + side] || 0) + p.children * (v.paxRates['child' + side] || 0) + p.infants * (v.paxRates['infant' + side] || 0); }
@@ -122,4 +122,27 @@ test('one group flies home the day another flies in', () => {
   d.jd.groups = [g('A', { joinDate: '2027-01-18', leaveDate: '2027-01-22' }), g('B', { joinDate: '2027-01-22', leaveDate: '2027-01-26' })];
   expect(groupsFor({ id: 'x', sectors: [{ date: '2027-01-22', from: 'DEL', to: 'DXB' }] }, d, 'flight').ids).toEqual(['B']);
   expect(groupsFor({ id: 'x', sectors: [{ date: '2027-01-22', from: 'DXB', to: 'DEL' }] }, d, 'flight').ids).toEqual(['A']);
+});
+
+test('one land entry, different rate per group', () => {
+  const d = dubai();
+  d.flightVendors = []; d.hotelVendors = []; d.cabVendors = []; d.visaVendors = [];
+  const land = { id: 'l1', name: 'Land', paxPricing: true, paxRates: { byGroup: { A: { adultC: 221, adultS: 260 }, B: { adultC: '294', adultS: '345' } } } };
+  d.landVendors = [land];
+  expect([paxTotal(land, d, 'C'), paxTotal(land, d, 'S')]).toEqual([1030, 1210]);
+  const pv = (v, side) => paxTotal(v, d, side);
+  const r = splitDeal(d, pv);
+  expect(r.rows.map((x) => [x.cost, x.sell])).toEqual([[442, 520], [588, 690]]);
+  // Code that does not know groups (and JD switched off) still gets the total.
+  const avg = withAverage(land, d);
+  expect(avg.adultC * 4).toBe(1030);
+  const off = { ...d, jd: { ...d.jd, enabled: false } };
+  expect(paxTotal({ ...land, paxRates: avg }, off, 'C')).toBe(1030);
+  // Only one group on the service: only its rate counts.
+  d.jd.map = { l1: ['B'] };
+  expect(paxTotal(land, d, 'C')).toBe(588);
+  d.jd.map = {};
+  expect(checkDeal(d).some((c) => /no adult/.test(c.text))).toBe(false);
+  land.paxRates.byGroup.A = {};
+  expect(checkDeal(d).some((c) => /Land: A has no adult/.test(c.text))).toBe(true);
 });
