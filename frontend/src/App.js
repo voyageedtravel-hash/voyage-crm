@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { splitDays, dateHeading, joinLines } from "./v2/days";
 import { useBook } from "./v2/books";
 import { accountsBook } from "./v2/accounts";
+import { comboCover } from "./v2/comboCover";
 import Login from "./Login";
 
 // ─── TOAST NOTIFICATIONS ──────────────────────────────────────────────────────
@@ -3651,6 +3652,7 @@ const sectionCalc = (vendors) => (vendors || []).reduce((acc, v) => {
 
   function propCover(){
     if(propCoverUrl && propCoverUrl.trim()) return propCoverUrl.trim();
+    const combo=comboCover(deal); if(combo) return combo;
     const dest=(deal.destination||"").toLowerCase();
     const _pk=Object.keys(PROP_KEYMAP).sort(function(a,b){return b.length-a.length;});
     for(var i=0;i<_pk.length;i++){ if(dest.indexOf(_pk[i])>=0) return PROP_DEST_COVER[PROP_KEYMAP[_pk[i]]]||""; }

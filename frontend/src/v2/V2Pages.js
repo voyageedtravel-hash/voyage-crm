@@ -24,6 +24,7 @@ import { zoneOf } from './sky';
 import { VegaHome, VegaAnywhere, Scene } from './VegaUI';
 import { LIGHT } from './scenes';
 import { shade } from './skyBook';
+import { comboCover } from './comboCover';
 import { LuxuryPackage, LuxuryFares, LuxuryStage, saveFlyer, fareColumns, cleanCover } from './LuxuryFlyers';
 import { vendorsBook, supplierName } from './vendors';
 import { splitDays, introText, dateHeading, dayNumbers, joinLines } from './days';
@@ -3585,6 +3586,8 @@ function addDaysToDateStrV2(dateStr, days) {
 // beach) — otherwise Thailand would be caught by /thailand/ inside the
 // tropicboat bucket and never see its own dedicated hero.
 function pickFallbackCoverV2(deal) {
+  const combo = comboCover(deal);
+  if (combo) return combo;
   const _d = ((deal && deal.destination) || '').toLowerCase();
   // Also scan flight route codes, hotel city/country, and train segments —
   // a UK trip typed as "Trip to United Kingdon" (common typo) or "UK visa"
@@ -16366,7 +16369,10 @@ function FlyerTemplateV1({ data, innerRef }) {
 const PKG_THEMES = {
   bali:      { accent: '#0f766e', accentDeep: '#065f46', accentSoft: '#ccfbf1', tag: '#ea580c', tagDeep: '#9a3412', hero: '/hero/bali.jpg',      label: 'Bali' },
   thailand:  { accent: '#7c3aed', accentDeep: '#4c1d95', accentSoft: '#f3e8ff', tag: '#db2777', tagDeep: '#9d174d', hero: '/hero/thailand.jpg',  label: 'Thailand' },
+  'phuket + krabi': { accent: '#0f766e', accentDeep: '#134e4a', accentSoft: '#ccfbf1', tag: '#ea580c', tagDeep: '#9a3412', hero: '/hero/phuket-krabi.jpg', label: 'Phuket + Krabi' },
   dubai:     { accent: '#b45309', accentDeep: '#78350f', accentSoft: '#fef3c7', tag: '#b91c1c', tagDeep: '#7f1d1d', hero: '/hero/dubai.jpg',     label: 'Dubai' },
+  // Before Singapore: the first name found in the destination wins.
+  'singapore + malaysia': { accent: '#4338ca', accentDeep: '#312e81', accentSoft: '#e0e7ff', tag: '#ea580c', tagDeep: '#9a3412', hero: '/hero/singapore-malaysia.jpg', label: 'Singapore + Malaysia' },
   singapore: { accent: '#0369a1', accentDeep: '#0c4a6e', accentSoft: '#e0f2fe', tag: '#dc2626', tagDeep: '#991b1b', hero: '/hero/singapore.jpg', label: 'Singapore' },
   vietnam:   { accent: '#059669', accentDeep: '#065f46', accentSoft: '#d1fae5', tag: '#dc2626', tagDeep: '#991b1b', hero: '/hero/vietnam.jpg',   label: 'Vietnam' },
   almaty:    { accent: '#1e40af', accentDeep: '#1e3a8a', accentSoft: '#dbeafe', tag: '#0891b2', tagDeep: '#155e75', hero: '/hero/almaty.jpg',    label: 'Almaty' },
