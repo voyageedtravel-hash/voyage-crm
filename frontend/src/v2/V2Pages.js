@@ -25,6 +25,8 @@ import { VegaHome, VegaAnywhere, Scene } from './VegaUI';
 import { LIGHT } from './scenes';
 import { shade } from './skyBook';
 import { comboCover } from './comboCover';
+import { DubaiPassportPanel, DubaiPassportOverview } from './DubaiPassports';
+import { PASSPORT_PAGES_PROMPT } from './uaePassports';
 import { LuxuryPackage, LuxuryFares, LuxuryStage, saveFlyer, fareColumns, cleanCover } from './LuxuryFlyers';
 import { vendorsBook, supplierName } from './vendors';
 import { splitDays, introText, dateHeading, dayNumbers, joinLines } from './days';
@@ -3382,6 +3384,7 @@ async function patchDeal(ref, patch) {
    confirms before saving, nothing is auto-committed.               */
 
 const AIX_SYS = {
+  uaePassport: PASSPORT_PAGES_PROMPT,
   flight: 'You extract flight booking details for a travel agency CRM. The input may contain MULTIPLE separate flight bookings — different tickets for different passengers, different journeys, or different vendors. Output ONLY valid JSON, no markdown, no explanation: {"flights":[{"vendorName":string,"costPrice":number|null,"flightType":"one-way|return|multi-city","sectors":[...],"returnSectors":[...]}]}. RULES for grouping into flight objects: (A) If two screenshots show the SAME trip (outbound + return of one round-trip journey with the same PNR/booking, or all sectors of one multi-city ticket), COMBINE them into ONE flight object — outbound legs in "sectors", return legs in "returnSectors". (B) If screenshots show DIFFERENT bookings — different PNRs, different passengers, different unrelated journeys — output them as SEPARATE flight objects in the flights[] array. Do NOT force-merge unrelated tickets. Each sector object = {"from":"IATA or city","fromName":string,"to":"IATA or city","toName":string,"date":"YYYY-MM-DD","arrDate":"YYYY-MM-DD or null (only if arrival is a different day)","depTime":"HHMM 24h","arrTime":"HHMM 24h","airlineCode":"2-letter code","airlineName":string}. TRIP TYPE per flight — decide flightType carefully: (1) "return" if the journey goes A→B (with possible connections) and later comes back B→A on a later date — outbound in sectors, homebound in returnSectors. Connecting/layover stops (DEL→DOH→YYZ) are still ONE direction. (2) "one-way" if travel goes one direction only and never returns to origin — all legs in sectors, returnSectors empty. (3) "multi-city" only for 3+ distinct cities in an open-jaw pattern NOT a simple there-and-back. Missing fields = empty string or null. costPrice = total quoted cost per flight if visible.',
   hotel: 'You extract hotel booking details for a travel agency CRM. From the given image(s)/text (hotel quotes, confirmations, screenshots, emails), output ONLY valid JSON, no markdown: {"hotels":[{"vendorName":string,"city":string,"hotelName":string,"starRating":"3|4|5 or empty","roomCategory":string,"checkIn":"YYYY-MM-DD","checkOut":"YYYY-MM-DD","costPrice":number|null}]}. One object per hotel/stay. Missing = empty string or null.',
   train: 'You extract train booking details for a travel agency CRM (domestic Indian trains like IRCTC/Rajdhani/Vande Bharat or international rail like Eurostar/Shinkansen/Trenitalia). Output ONLY valid JSON, no markdown: {"vendorName":string,"costPrice":number|null,"isInternational":boolean,"tripType":"one-way|return|multi-city","segments":[...],"returnSegments":[...]}. Each segment = {"trainNo":string,"trainName":string,"from":"station code","fromStation":"full station name","to":"station code","toStation":"full station name","date":"YYYY-MM-DD","depTime":"HHMM 24h","arrTime":"HHMM 24h","classOfTravel":"1A|2A|3A|SL|CC|EC|2S|Sleeper|First Class|Business|Standard|Other","coach":string,"pnr":string}. RULES: (1) Distinguish tripType: "return" if journey goes A→B and later comes back B→A — outbound legs in segments, homebound in returnSegments; "one-way" if single direction; "multi-city" for 3+ cities. (2) For Indian trains: use IRCTC station codes (NDLS, MMCT, HWH, MAS, etc.) and Indian classes (1A/2A/3A/SL/CC/EC/2S). Set isInternational=false. (3) For international: use rail station codes if visible, common classes First/Business/Standard. Set isInternational=true. (4) PNR is 10 digits for IRCTC. Missing fields = empty string or null. Never invent a PNR — leave empty if unclear.',
@@ -5503,7 +5506,7 @@ function buildCombinedProposalHTMLV2(deals) {
     <script>(function(){var btn=document.getElementById("veAccBtn");if(!btn)return;btn.addEventListener("click",function(){var picked=document.querySelector('input[name="veChoice"]:checked');var msg=document.getElementById("veAccMsg");if(!picked){msg.style.color="#b91c1c";msg.textContent="⚠️ Please select one option first.";return;}btn.disabled=true;btn.textContent="Submitting...";fetch("https://formspree.io/f/xbdwrzaq",{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json"},body:JSON.stringify({_subject:"OPTION SELECTED - ${escHtml(ref)} - ${escHtml(client)}",type:"Combined Proposal — Option Chosen",reference:"${escHtml(ref)}",client:"${escHtml(client)}",chosenOption:picked.value,acceptedAtISO:new Date().toISOString()})}).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json();}).then(function(){msg.style.color="#15803d";msg.textContent="✅ Thanks! We've received your choice: "+picked.value+". Our team will send the confirmed package shortly.";btn.textContent="✅ Received";}).catch(function(){msg.style.color="#b91c1c";msg.textContent="Failed to send — please WhatsApp us instead.";btn.disabled=false;btn.textContent="Retry";});});}());<\/script>
     <div style="margin-top:22px;background:linear-gradient(135deg,#0d1b3e,#1a3060);border-radius:14px;padding:18px 22px;color:#fff;text-align:center">
       <div style="font-size:10px;color:#f0c842;font-weight:800;letter-spacing:2.5px;margin-bottom:5px">VOYAGE-ED TRAVELS</div>
-      <div style="font-family:Georgia,serif;font-size:15px;color:#fff;font-style:italic;margin-bottom:6px">Vishal Sharma &amp; Sahitya Singh</div>
+      <div style="font-family:Georgia,serif;font-size:15px;color:#fff;font-style:italic;margin-bottom:6px">Vishal Sharma &amp; Sahitya Guleria</div>
       <div style="font-size:12px;opacity:.9">📞 +91 70096 59048 · ✉ enquiry@voyage-ed.com · 🌐 voyage-ed.com</div>
       <div style="font-size:10px;opacity:.6;margin-top:4px">GMADA Aerocity, Mohali, Punjab · GSTIN: 04ABBFV6015A1ZT</div>
     </div>
@@ -13635,6 +13638,10 @@ Keep it under 200 words. Be specific with names, destination and amounts. Don't 
             )}
           </div>
 
+          {/* Dubai / UAE bookings: passports, ECR and visa cost */}
+          <DubaiPassportPanel key={'uae_' + deal._id} deal={deal} clientOf={clientName} onSaved={(updated) => { setDeal(updated); onDealUpdated && onDealUpdated(updated); }}
+            ui={{ ModalShell, PasteZone, runAI: runAIExtract, patchDeal, saveErr, log: logEntryStatic, inputStyle, toINR }} />
+
           {/* Visa */}
           <div className="v2-acc">
             <div className="v2-acc-head">
@@ -14901,6 +14908,8 @@ function VisaFilingsV2({ leads, onDealClick }) {
           <p className="v2-page-sub">Every visa application across all deals · {filings.length} total</p>
         </div>
       </div>
+
+      <DubaiPassportOverview deals={leads.filter((l) => stageOf(l) === 'Booked')} clientOf={clientName} onOpen={onDealClick} />
 
       <div className="v2-filter-bar">
         <button className={`v2-filter-chip ${filter === 'all' ? 'active' : ''}`} onClick={() => setFilter('all')}>All <span className="count">{filings.length}</span></button>
@@ -16326,7 +16335,7 @@ function FlyerTemplateV1({ data, innerRef }) {
         <div style={{ position: 'relative', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 20, marginTop: 16 }}>
           {[
             { label: 'VS', name: 'Vishal Sharma', role: 'CO-FOUNDER', line1: '📞 +91 70096 59048' },
-            { label: 'SS', name: 'Sahitya Singh', role: 'CO-FOUNDER', line1: '📞 +91 98187 94297' },
+            { label: 'SG', name: 'Sahitya Guleria', role: 'CO-FOUNDER', line1: '📞 +91 98187 94296' },
             { label: '✉', name: 'Office', role: 'MOHALI, INDIA', line1: 'enquiry@voyage-ed.com' },
           ].map((p, i) => (
             <div key={i} style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
@@ -16926,8 +16935,8 @@ function PackageFlyerContent() {
                   <div style={{ fontSize: 10, marginTop: 1 }}>+91 70096 59048</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 11, fontWeight: 800, color: '#f0c842' }}>Sahitya Singh</div>
-                  <div style={{ fontSize: 10, marginTop: 1 }}>+91 98187 94297</div>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#f0c842' }}>Sahitya Guleria</div>
+                  <div style={{ fontSize: 10, marginTop: 1 }}>+91 98187 94296</div>
                 </div>
                 <div>
                   <div style={{ fontSize: 11, fontWeight: 800, color: '#f0c842' }}>enquiry@voyage-ed.com</div>

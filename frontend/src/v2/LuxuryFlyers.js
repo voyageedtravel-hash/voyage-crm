@@ -62,7 +62,7 @@ function Fit({ children, min = 0.5, max = 1.4, deps }) {
 
 const Contact = ({ tone, note }) => (
   <div style={{ borderTop: `1px solid ${tone.rule}`, paddingTop: 24, display: 'flex', justifyContent: 'space-between', gap: 24, fontSize: 23, lineHeight: 1.45, color: tone.sub }}>
-    <div><span style={{ color: tone.ink, fontWeight: 600 }}>Vishal +91 70096 59048</span><br />Sahitya +91 98187 94297</div>
+    <div><span style={{ color: tone.ink, fontWeight: 600 }}>Vishal +91 70096 59048</span><br />Sahitya +91 98187 94296</div>
     <div style={{ textAlign: 'right' }}><span style={{ color: tone.ink, fontWeight: 600 }}>voyage-ed.com</span><br />{note || '@voyage.ed'}</div>
   </div>
 );

@@ -4383,7 +4383,7 @@ h1,h2,.serif{font-family:'Playfair Display',serif}
     ${legalTC}
     <div style="margin-top:22px;display:flex;justify-content:flex-end"><div style="text-align:right">
       <div style="font-family:'Playfair Display',serif;font-size:17px;color:#0d1b3e;font-style:italic">Warm regards,</div>
-      <div style="font-size:12.5px;font-weight:800;color:#0d1b3e;margin-top:2px">Vishal Sharma & Sahitya Singh</div>
+      <div style="font-size:12.5px;font-weight:800;color:#0d1b3e;margin-top:2px">Vishal Sharma & Sahitya Guleria</div>
       <div style="font-size:10.5px;color:#7d8bab">Founders · Voyage-Ed Travels</div>
     </div></div>
     <div style="margin-top:26px;background:linear-gradient(135deg,#0d1b3e,#1a3060);border-radius:16px;padding:20px 24px;display:flex;align-items:center;gap:16px;color:#fff;flex-wrap:wrap">
